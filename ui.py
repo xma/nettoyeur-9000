@@ -1,0 +1,85 @@
+import os, shutil, sqlite3, time
+from collections import defaultdict
+from qt.core import QDialog, QVBoxLayout, QTabWidget, QWidget, QTextEdit, QPushButton, QMessageBox
+from calibre.gui2.actions import InterfaceAction
+from calibre_plugins.nettoyeur_9000.rules import BAD_RE, TAG_MAP, JUNK_TAG_RE, norm, strip_accents, is_mono_pseudo, clean_title, clean_authors, analyze_series_dynamic
+from calibre_plugins.nettoyeur_9000.dedup import find_duplicates
+
+class Nettoyeur9000Action(InterfaceAction):
+    name = 'Nettoyeur 9000'
+    action_spec = ('Nettoyeur 9000', 'edit-clear.png', 'Nettoyeur 9000 : Edition Universelle', None)
+    def genesis(self): self.qaction.triggered.connect(self.show_dialog)
+
+    def show_dialog(self):
+        db = self.gui.current_db.new_api
+        dlg = QDialog(self.gui); dlg.setWindowTitle('Nettoyeur 9000 — Edition Universelle'); dlg.resize(820, 560)
+        lay = QVBoxLayout(dlg); tabs = QTabWidget(); lay.addWidget(tabs)
+        w1 = QWidget(); l1 = QVBoxLayout(w1); log1 = QTextEdit(readOnly=True); l1.addWidget(log1)
+        t_fix = {b: clean_title(db.field_for('title', b)) for b in db.all_book_ids() if clean_title(db.field_for('title', b)) != db.field_for('title', b)}
+        a_fix = {b: clean_authors(db.field_for('authors', b)) for b in db.all_book_ids() if clean_authors(db.field_for('authors', b)) != db.field_for('authors', b)}
+        books, pairs, acounts = find_duplicates(db)
+        log1.setPlainText(f"Titres : {len(t_fix)} | Auteurs : {len(a_fix)} | Paires doublons : {len(pairs)}\n\n" + "\n".join(f"[{', '.join(a['auths'])}] {a['id']} '{a['raw_t']}' <-> {b['id']} '{b['raw_t']}'" for a, b in pairs[:45]))
+        b1 = QPushButton('1. Sauvegarder & Appliquer Nettoyage Integral'); l1.addWidget(b1)
+        def run1():
+            shutil.copy2(os.path.join(db.library_path, 'metadata.db'), os.path.join(db.library_path, f'metadata.db.bak_{int(time.time())}'))
+            if t_fix: db.set_field('title', t_fix)
+            if a_fix: db.set_field('authors', a_fix)
+            parent = {b['id']: b['id'] for b in books}
+            def find(x):
+                while parent[x] != x: parent[x] = parent[parent[x]]; x = parent[x]
+                return x
+            for a, b in pairs:
+                ra, rb = find(a['id']), find(b['id'])
+                if ra != rb: parent[ra] = rb
+            clusters = defaultdict(list)
+            for b in books: clusters[find(b['id'])].append(b)
+            to_del = set()
+            for grp in clusters.values():
+                if len(grp) <= 1: continue
+                grp.sort(key=lambda x: (not (len(x['auths'])==1 and BAD_RE.match(x['auths'][0])), not is_mono_pseudo(x['auths'], acounts), max((acounts[a] for a in x['auths']), default=0), 'KEPUB' in x['fmts'], x['raw_t'] != strip_accents(x['raw_t']), len(x['fmts']), -x['id']), reverse=True)
+                keep = grp[0]['id']
+                for dup in grp[1:]:
+                    for fmt in db.formats(dup['id']):
+                        if fmt not in db.formats(keep): db.add_format(keep, fmt, db.format(dup['id'], fmt, as_file=True), run_hooks=False)
+                    to_del.add(dup['id'])
+            if to_del: db.remove_books(to_del)
+            self.gui.library_view.model().refresh()
+            QMessageBox.information(dlg, 'Nettoyeur 9000', f"Termine (backup cree) : {len(t_fix)} titres, {len(a_fix)} auteurs, {len(to_del)} doublons fusionnes !")
+        b1.clicked.connect(run1); tabs.addTab(w1, '1. Titres, Auteurs & Doublons')
+        w2 = QWidget(); l2 = QVBoxLayout(w2); log2 = QTextEdit(readOnly=True); l2.addWidget(log2)
+        s_fix = analyze_series_dynamic(db)
+        tag_fix = {}
+        for bid in db.all_book_ids():
+            tags = db.field_for('tags', bid)
+            if tags:
+                nt, seen = [], set()
+                for tg in tags:
+                    ts = tg.strip()
+                    if ts and not JUNK_TAG_RE.match(ts) and TAG_MAP.get(ts.lower(), ts).lower() not in seen:
+                        mp = TAG_MAP.get(ts.lower(), ts); seen.add(mp.lower()); nt.append(mp)
+                if tuple(nt) != tags: tag_fix[bid] = tuple(nt)
+        log2.setPlainText(f"Series detectees dynamiquement a nettoyer/unifier : {len(s_fix)}\nFiches tags a assainir : {len(tag_fix)}")
+        b2 = QPushButton('2. Unifier les Series & Assainir les Tags'); l2.addWidget(b2)
+        def run2():
+            if s_fix: db.set_field('series', s_fix)
+            if tag_fix: db.set_field('tags', tag_fix)
+            self.gui.library_view.model().refresh()
+            QMessageBox.information(dlg, 'Nettoyeur 9000', f"{len(s_fix)} series et {len(tag_fix)} fiches tags assainies !")
+        b2.clicked.connect(run2); tabs.addTab(w2, '2. Series & Tags')
+        w3 = QWidget(); l3 = QVBoxLayout(w3); log3 = QTextEdit(readOnly=True); l3.addWidget(log3)
+        kdb = '/Volumes/KOBOeReader/.kobo/KoboReader.sqlite'
+        log3.setPlainText(f"Kobo detectee : {'OUI' if os.path.exists(kdb) else 'NON (Branchez en USB)'}\n\nSauvegarde KoboReader.sqlite et restaure les statuts Terminé / En cours.")
+        b3 = QPushButton('3. Sauvegarder Kobo & Restaurer Statuts Terminé'); l3.addWidget(b3)
+        def run3():
+            if not os.path.exists(kdb): return QMessageBox.warning(dlg, 'Kobo', 'Liseuse Kobo non detectee.')
+            bak = os.path.expanduser(f'~/KoboReader.sqlite.bak_{int(time.time())}'); shutil.copy2(kdb, bak)
+            cb = sqlite3.connect(f'file:{bak}?mode=ro', uri=True)
+            rmap = {norm(t): (st, pct, dt, pos) for t, st, pct, dt, pos in cb.execute("SELECT Title, ReadStatus, ___PercentRead, DateLastRead, ChapterIDBookmarked FROM content WHERE ContentType='6' AND ReadStatus>0") if norm(t)}
+            cb.close(); ck = sqlite3.connect(kdb); cur = ck.cursor(); upd = 0
+            for cid, t, st in list(cur.execute("SELECT ContentID, Title, ReadStatus FROM content WHERE ContentType='6'")):
+                if norm(t) in rmap and (st or 0) == 0:
+                    cur.execute("UPDATE content SET ReadStatus=?, ___PercentRead=?, DateLastRead=COALESCE(?,DateLastRead), ChapterIDBookmarked=COALESCE(?,ChapterIDBookmarked) WHERE ContentID=?", (*rmap[norm(t)], cid)); upd += 1
+            ck.commit(); ck.close()
+            QMessageBox.information(dlg, 'Nettoyeur 9000', f"Kobo mise a jour (backup cree) : {upd} statuts Terminé restaures !")
+        b3.clicked.connect(run3); tabs.addTab(w3, '3. Liseuse Kobo')
+        dlg.exec()

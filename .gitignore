@@ -1,0 +1,6 @@
+__pycache__/
+*.py[cod]
+*.zip
+*.bak*
+*.sqlite*
+.DS_Store

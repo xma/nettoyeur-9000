@@ -1,0 +1,19 @@
+# Nettoyeur 9000
+
+Plugin Calibre d'entretien de bibliothèque : normalisation des titres/auteurs,
+détection dynamique des séries, nettoyage des tags, déduplication et outils Kobo.
+
+## Fonctionnalités
+- **Titres, auteurs & doublons** : sauvegarde automatique préalable de `metadata.db`,
+  nettoyage des métadonnées et fusion des formats.
+- **Séries & tags** : détection dynamique des séries et unification des étiquettes.
+- **Liseuse Kobo** : sauvegarde de `KoboReader.sqlite` et restauration des statuts
+  de lecture.
+
+## Installation
+1. Ouvrir Calibre > *Préférences > Extensions > Charger une extension à partir d'un fichier*.
+2. Sélectionner `Nettoyeur_9000.zip` puis redémarrer Calibre.
+
+## Licence
+Sources du plugin sous licence **MIT** (voir `LICENSE`). L'ensemble combiné
+chargé dans Calibre relève de la **GNU GPL v3**.
