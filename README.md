@@ -17,3 +17,6 @@ détection dynamique des séries, nettoyage des tags, déduplication et outils K
 ## Licence
 Sources du plugin sous licence **MIT** (voir `LICENSE`). L'ensemble combiné
 chargé dans Calibre relève de la **GNU GPL v3**.
+
+## Crédits
+Conçu et développé par **xma** avec l'assistance de **Gemini** (Google).
