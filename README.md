@@ -10,7 +10,8 @@
 ### Key Features
 
 - **Smart Title & Author Cleanup**: Removes file extensions, trailing release/team tags, genre subtitles (`: roman`, `: thriller`), and `(YYYY)` year suffixes; normalizes `Last, First` author names, fixes uppercase/lowercase drift, and splits concatenated co-authors.
-- **Canonical Series Merging & Conflict Detection**: Automatically merges series split by leading articles (`Le`/`La`/`L'`), accents, case, or hyphens, and flags series with duplicate volume numbers (`series_index`).
+- **Canonical Publisher Merging & ISBN Validation**: Deduplicates publisher variants (`Acme Press` / `Acme Publishing`, `Publisher-A` / `Publisher A`) in `O(N)`, normalizes valid ISBN-10/13 checksums, extracts embedded ISBN-13s, and purges fake hash/internal IDs.
+- **Canonical Series Merging & Conflict Detection**: Automatically merges series split by leading articles (`The`/`A`/`An`), accents, case, or hyphens, and flags series with duplicate volume numbers (`series_index`).
 - **Missing Publication Date Recovery**: Restores missing (`0101`) publication dates offline from internal EPUB `.opf` headers, copyright/colophon pages, book summaries, or `(YYYY)` title suffixes, and strips file extensions from ISBN identifiers.
 - **Optional Redundant MOBI/PRC Purge**: Safely removes unencrypted `.mobi` and `.prc` files (checked via PalmDOC header `rec0 + 0x0C`) only when a clean `.epub` source already exists, while strictly preserving `100 %` of Amazon `AZW`/`AZW3` files.
 - **Fast Duplicate Detection**: Finds exact and fuzzy book/author duplicates in `O(N)` linear time using canonical buckets instead of slow quadratic comparisons.
@@ -36,7 +37,8 @@ détection dynamique des séries, nettoyage des tags, déduplication et outils K
 
 ## Fonctionnalités
 - **Purge optionnelle des formats MOBI/PRC redondants** : suppression sécurisée (décochée par défaut) des fichiers `.mobi` et `.prc` non chiffrés (vérification de l'en-tête PalmDOC `rec0 + 0x0C`) uniquement lorsqu'un `.epub` source est déjà présent sur le livre, tout en préservant `100 %` des fichiers Amazon `AZW`/`AZW3`.
-- **Fusion canonique des séries & détection des conflits de tomes** : regroupement automatique en `O(N)` des séries scindées par une variante d'article initial (`Le`/`La`/`L'`), d'accent, de casse ou de tiret, et signalement des séries ayant plusieurs livres sur le même numéro de tome (`series_index`).
+- **Fusion canonique des éditeurs & validation des ISBN** : déduplication en `O(N)` des variantes d'éditeurs (`Acme Press` / `Acme Publishing`, `Publisher-A` / `Publisher A`), normalisation et contrôle checksum modulo 10/11 des ISBN-10/13, extraction des ISBN-13 encapsulés et purge des faux ISBN (hashs/IDs internes).
+- **Fusion canonique des séries & détection des conflits de tomes** : regroupement automatique en `O(N)` des séries scindées par une variante d'article initial (`The`/`A`/`An`), d'accent, de casse ou de tiret, et signalement des séries ayant plusieurs livres sur le même numéro de tome (`series_index`).
 - **Restauration des dates de publication** : extraction de l'année réelle depuis l'en-tête `.opf`, les pages de copyright/colophon des EPUB, le résumé (`comments`) ou l'année entre parenthèses dans le titre (`(YYYY)`), ainsi que le nettoyage des extensions de fichiers dans les identifiants ISBN.
 - **Correction automatique des langues** : détection hybride (texte interne EPUB + titre) pour basculer en français (`fra`) les livres mal étiquetés en anglais (`eng`).
 - **Détection des scans OCR cassés** : analyse rapide du texte interne des EPUB (avec décodage des entités HTML) pour signaler les numérisations illisibles.

@@ -282,3 +282,77 @@ def find_duplicate_series_indices(db):
         if dups:
             conflicts.append((s, dups, items))
     return conflicts
+
+
+def _clean_pub_display(s):
+    s = re.sub(r'[\u200e\u200f\u2005\xa0]+', ' ', s).strip()
+    s = re.sub(r'^©\s*', '', s)
+    s = re.sub(r'^(?:[ée]ditions?|[ée]d\.?|groupe|librairie)\s+', '', s, flags=re.I)
+    s = re.sub(r'\s*\((?:[ée]ditions?|[ée]diteur)\)\s*$', '', s, flags=re.I)
+    s = re.sub(r'(?:,\s*S\.?A\.?)?(?:,\s*Paris)?\s*[\.,]?\s*$', '', s, flags=re.I)
+    s = re.sub(r'\s+', ' ', s).strip()
+    if s.isupper() and len(s) > 4:
+        s = s.title()
+    return s
+
+def _canon_pub_key(s):
+    s = unicodedata.normalize('NFKD', s.lower()).encode('ascii', 'ignore').decode()
+    s = re.sub(r'\b(editions?|ed|publishing|press|librairie|groupe|france|paris|sa|editeur)\b', ' ', s)
+    return re.sub(r'[^a-z0-9]', '', s)
+
+def _is_valid_isbn(raw):
+    s = re.sub(r'[^0-9Xx]', '', raw).upper()
+    if len(s) == 10:
+        tot = sum((10 - i) * (10 if c == 'X' else int(c)) for i, c in enumerate(s) if c.isdigit() or (i == 9 and c == 'X'))
+        return tot % 11 == 0
+    if len(s) == 13 and s.isdigit():
+        tot = sum((1 if i % 2 == 0 else 3) * int(c) for i, c in enumerate(s))
+        return tot % 10 == 0
+    return False
+
+def clean_publishers_and_isbns(db):
+    counts = Counter()
+    for bid in db.all_book_ids():
+        p = db.field_for('publisher', bid)
+        if p:
+            counts[p] += 1
+    buckets = defaultdict(list)
+    for p, cnt in counts.items():
+        k = _canon_pub_key(p)
+        if k:
+            buckets[k].append((cnt, p))
+    rename_pub = {}
+    for items in buckets.values():
+        if len(items) > 1:
+            items.sort(key=lambda x: (-x[0], len(_clean_pub_display(x[1])), x[1]))
+            target = _clean_pub_display(items[0][1])
+            for _, src in items:
+                if src != target:
+                    rename_pub[src] = target
+    pub_upd = {}
+    id_upd = {}
+    isbn_fixed = 0
+    isbn_purged = 0
+    for bid in db.all_book_ids():
+        p = db.field_for('publisher', bid)
+        if p in rename_pub:
+            pub_upd[bid] = rename_pub[p]
+        ids = dict(db.field_for('identifiers', bid) or {})
+        if 'isbn' in ids:
+            raw = ids['isbn']
+            m = re.search(r'(97[89]\d{10})', raw)
+            if not _is_valid_isbn(raw) and m and _is_valid_isbn(m.group(1)):
+                ids['isbn'] = m.group(1)
+                id_upd[bid] = ids
+                isbn_fixed += 1
+            elif _is_valid_isbn(raw):
+                norm = re.sub(r'[^0-9Xx]', '', raw).upper()
+                if norm != raw:
+                    ids['isbn'] = norm
+                    id_upd[bid] = ids
+                    isbn_fixed += 1
+            else:
+                del ids['isbn']
+                id_upd[bid] = ids
+                isbn_purged += 1
+    return pub_upd, id_upd, isbn_fixed, isbn_purged
