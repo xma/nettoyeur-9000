@@ -362,7 +362,24 @@ def clean_publishers_and_isbns(db):
                 del ids['isbn']
                 id_upd[bid] = ids
                 isbn_purged += 1
-    return pub_upd, id_upd, isbn_fixed, isbn_purged
+    # Rattacher les variantes '<Editeur connu> <Sous-collection>' a l'editeur racine et sauver la sous-collection en tag
+    known_pubs = {rename_pub.get(p, p): cnt for p, cnt in counts.items() if cnt >= 5 and len(p.strip()) >= 4}
+    subcoll_tags = {}
+    for bid in db.all_book_ids():
+        p = pub_upd.get(bid, db.field_for('publisher', bid))
+        if not p:
+            continue
+        for root_p in sorted(known_pubs, key=len, reverse=True):
+            if p != root_p and p.lower().startswith(root_p.lower() + ' '):
+                coll = p[len(root_p):].strip(' -–:/')
+                if len(coll) >= 4:
+                    pub_upd[bid] = root_p
+                    cur_t = list(db.field_for('tags', bid) or [])
+                    if coll not in cur_t:
+                        cur_t.append(coll)
+                        subcoll_tags[bid] = cur_t
+                break
+    return pub_upd, subcoll_tags, id_upd, isbn_fixed, isbn_purged
 
 
 TAG_NOISE_RE = re.compile(

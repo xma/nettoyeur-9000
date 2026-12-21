@@ -23,7 +23,14 @@ class Nettoyeur9000Action(InterfaceAction):
         pub_fix = fix_missing_pubdates(db)
         ser_upd, ser_map = find_series_merges(db)
         ser_dups = find_duplicate_series_indices(db)
-        pub_clean, isbn_upd, isbn_fix_cnt, isbn_purge_cnt = clean_publishers_and_isbns(db)
+        pub_clean, subcoll_tags, isbn_upd, isbn_fix_cnt, isbn_purge_cnt = clean_publishers_and_isbns(db)
+        if subcoll_tags:
+            for b_id, t_list in subcoll_tags.items():
+                base_t = list(tags_upd.get(b_id, db.field_for('tags', b_id) or []))
+                for t_item in t_list:
+                    if t_item not in base_t:
+                        base_t.append(t_item)
+                tags_upd[b_id] = base_t
         tags_upd, tag_merges = clean_library_tags(db)
         cov_upd = upgrade_covers_from_epub(db)
         comm_upd, amz_id_upd, amz_recycled = clean_comments_and_recycle_asins(db)
