@@ -356,3 +356,86 @@ def clean_publishers_and_isbns(db):
                 id_upd[bid] = ids
                 isbn_purged += 1
     return pub_upd, id_upd, isbn_fixed, isbn_purged
+
+
+TAG_NOISE_RE = re.compile(
+    r"^(?:ebook|ebooks|epub|pdf|mobi|fran[çc]ais|french|anglais|english|inconnu|unknown|"
+    r"general|g[ée]n[ée]ral|divers|autre|autres|livre|livres|calibre|a_poster|det_|vofr:readinfr)$",
+    re.I,
+)
+TAG_ISO_TS_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}")
+TAG_META_PREFIX_RE = re.compile(r"^(?:titre original|date originale|traducteur|cycle|interest|collection)\s*:", re.I)
+TAG_PURE_NUM_RE = re.compile(r"^[\d\s\-\.\*=/]+$")
+TAG_BIO_DATES_RE = re.compile(r"\(\d{4}\s*[-–]\s*\d{4}\)$|^\d{4}\s*[-–]\s*\d{4}$")
+
+def _norm_alnum(s):
+    return re.sub(r'[^a-z0-9]', '', unicodedata.normalize('NFKD', s.lower()).encode('ascii', 'ignore').decode())
+
+def clean_library_tags(db):
+    author_keys = set()
+    for bid in db.all_book_ids():
+        auths = db.field_for('authors', bid) or ()
+        for a in auths:
+            k = _norm_alnum(a)
+            if len(k) >= 6:
+                author_keys.add(k)
+
+    def _transform_tag(t):
+        t = t.strip().strip('[]').strip()
+        if not t or len(t) <= 1 or len(t) > 55:
+            return []
+        if (TAG_NOISE_RE.match(t) or TAG_ISO_TS_RE.match(t) or TAG_META_PREFIX_RE.match(t)
+                or TAG_PURE_NUM_RE.match(t) or TAG_BIO_DATES_RE.search(t)):
+            return []
+        if _norm_alnum(t) in author_keys:
+            return []
+        m_g = re.match(r'^genre\s*:\s*(.+)$', t, re.I)
+        if m_g:
+            t = m_g.group(1).strip()
+        t = re.sub(r'^\d+\s+pages?\s+', '', t, flags=re.I)
+        t = re.sub(r'\s+(?:97[89]\d{10}|\d{9}[\dXx]|B0[A-Z0-9]{8})\s*\*?$', '', t).strip()
+        if not t or len(t) <= 1 or TAG_PURE_NUM_RE.match(t):
+            return []
+        if t.lower() in ('polar', 'roman historique', 'roman'):
+            return [t[:1].upper() + t[1:].lower()]
+        return [t]
+
+    cleaned_per_book = {}
+    freq = Counter()
+    for bid in db.all_book_ids():
+        orig = list(db.field_for('tags', bid) or [])
+        new_list = []
+        for raw in orig:
+            for res in _transform_tag(raw):
+                if res not in new_list:
+                    new_list.append(res)
+                    freq[res] += 1
+        cleaned_per_book[bid] = new_list
+
+    buckets = defaultdict(list)
+    for tag, cnt in freq.items():
+        k = _norm_alnum(tag)
+        if len(k) > 4 and k.endswith('s') and k != 'americans':
+            k = k[:-1]
+        if k:
+            buckets[k].append((cnt, sum(1 for c in tag if ord(c) > 127), tag))
+
+    canon_map = {}
+    for items in buckets.values():
+        if len(items) > 1:
+            items.sort(key=lambda x: (-x[0], -x[1], x[2]))
+            target = items[0][2]
+            for _, _, src in items[1:]:
+                canon_map[src] = target
+
+    tags_upd = {}
+    for bid in db.all_book_ids():
+        orig = list(db.field_for('tags', bid) or [])
+        final = []
+        for t in cleaned_per_book[bid]:
+            t2 = canon_map.get(t, t)
+            if t2 not in final:
+                final.append(t2)
+        if final != orig:
+            tags_upd[bid] = final
+    return tags_upd, len(canon_map)

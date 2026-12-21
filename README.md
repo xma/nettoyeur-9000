@@ -10,6 +10,7 @@
 ### Key Features
 
 - **Smart Title & Author Cleanup**: Removes file extensions, trailing release/team tags, genre subtitles (`: roman`, `: thriller`), and `(YYYY)` year suffixes; normalizes `Last, First` author names, fixes uppercase/lowercase drift, and splits concatenated co-authors.
+- **Smart Tag Cleanup & Canonical Deduplication**: Strips noisy metadata prefixes (`Genre :`, `Cycle :`), ISO timestamps, trailing ISBNs/ASINs, summary fragments, and duplicate author-name tags; merges accent, case, hyphen, and singular/plural tag variants (`Thriller` / `Thrillers`) in `O(N)`.
 - **Canonical Publisher Merging & ISBN Validation**: Deduplicates publisher variants (`Acme Press` / `Acme Publishing`, `Publisher-A` / `Publisher A`) in `O(N)`, normalizes valid ISBN-10/13 checksums, extracts embedded ISBN-13s, and purges fake hash/internal IDs.
 - **Canonical Series Merging & Conflict Detection**: Automatically merges series split by leading articles (`The`/`A`/`An`), accents, case, or hyphens, and flags series with duplicate volume numbers (`series_index`).
 - **Missing Publication Date Recovery**: Restores missing (`0101`) publication dates offline from internal EPUB `.opf` headers, copyright/colophon pages, book summaries, or `(YYYY)` title suffixes, and strips file extensions from ISBN identifiers.
@@ -37,6 +38,7 @@ détection dynamique des séries, nettoyage des tags, déduplication et outils K
 
 ## Fonctionnalités
 - **Purge optionnelle des formats MOBI/PRC redondants** : suppression sécurisée (décochée par défaut) des fichiers `.mobi` et `.prc` non chiffrés (vérification de l'en-tête PalmDOC `rec0 + 0x0C`) uniquement lorsqu'un `.epub` source est déjà présent sur le livre, tout en préservant `100 %` des fichiers Amazon `AZW`/`AZW3`.
+- **Nettoyage intelligent & déduplication des tags** : purge des étiquettes parasites (horodatages ISO, fragments de résumés > 55 car., ISBN/ASIN collés, préfixes `Genre :`/`Cycle :` et tags identiques aux noms d'auteurs) et fusion en `O(N)` des variantes d'accents, casse, tirets et singulier/pluriel (`Thriller` / `Thrillers`).
 - **Fusion canonique des éditeurs & validation des ISBN** : déduplication en `O(N)` des variantes d'éditeurs (`Acme Press` / `Acme Publishing`, `Publisher-A` / `Publisher A`), normalisation et contrôle checksum modulo 10/11 des ISBN-10/13, extraction des ISBN-13 encapsulés et purge des faux ISBN (hashs/IDs internes).
 - **Fusion canonique des séries & détection des conflits de tomes** : regroupement automatique en `O(N)` des séries scindées par une variante d'article initial (`The`/`A`/`An`), d'accent, de casse ou de tiret, et signalement des séries ayant plusieurs livres sur le même numéro de tome (`series_index`).
 - **Restauration des dates de publication** : extraction de l'année réelle depuis l'en-tête `.opf`, les pages de copyright/colophon des EPUB, le résumé (`comments`) ou l'année entre parenthèses dans le titre (`(YYYY)`), ainsi que le nettoyage des extensions de fichiers dans les identifiants ISBN.
