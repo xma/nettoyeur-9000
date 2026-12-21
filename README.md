@@ -5,7 +5,7 @@
 <a id="english"></a>
 ## 🇬🇧 English
 
-**Nettoyeur 9000** is a fast, non-destructive Calibre plugin designed to clean up large ebook libraries (5,000+ books), detect duplicates in linear time, fix metadata issues, and back up or restore Kobo reading progress.
+**Nettoyeur 9000** is a fast, non-destructive Calibre plugin designed to clean up large ebook libraries, detect duplicates in linear time, fix metadata issues, and back up or restore Kobo reading progress.
 
 ### Key Features
 
@@ -14,6 +14,7 @@
 - **Canonical Publisher Merging & ISBN Validation**: Deduplicates publisher variants (`Acme Press` / `Acme Publishing`, `Publisher-A` / `Publisher A`) in `O(N)`, normalizes valid ISBN-10/13 checksums, extracts embedded ISBN-13s, and purges fake hash/internal IDs.
 - **Canonical Series Merging & Conflict Detection**: Automatically merges series split by leading articles (`The`/`A`/`An`), accents, case, or hyphens, and flags series with duplicate volume numbers (`series_index`).
 - **Missing Publication Date Recovery**: Restores missing (`0101`) publication dates offline from internal EPUB `.opf` headers, copyright/colophon pages, book summaries, or `(YYYY)` title suffixes, and strips file extensions from ISBN identifiers.
+- **HD Cover Upgrade & ZIP Integrity Check**: Replaces missing or low-resolution (`< 300x450 px`) covers with high-resolution cover images embedded inside the book's EPUB, and includes a dedicated progress-tracked ZIP integrity scanner for all EPUB/KEPUB files.
 - **Optional Redundant MOBI/PRC Purge**: Safely removes unencrypted `.mobi` and `.prc` files (checked via PalmDOC header `rec0 + 0x0C`) only when a clean `.epub` source already exists, while strictly preserving `100 %` of Amazon `AZW`/`AZW3` files.
 - **Fast Duplicate Detection**: Finds exact and fuzzy book/author duplicates in `O(N)` linear time using canonical buckets instead of slow quadratic comparisons.
 - **Kobo Reading Progress Backup & Restore**: Exports and restores `PercentRead`, `ReadStatus`, and timestamps directly from/to `KoboReader.sqlite` across device resets or migrations.
@@ -37,6 +38,7 @@ Plugin Calibre d'entretien de bibliothèque : normalisation des titres/auteurs,
 détection dynamique des séries, nettoyage des tags, déduplication et outils Kobo.
 
 ## Fonctionnalités
+- **Amélioration des couvertures HD & vérification d'intégrité ZIP** : remplace les couvertures manquantes ou basse résolution (`< 300x450 px`) par l'image haute définition embarquée dans l'EPUB, et ajoute un bouton dédié (avec dialogue d'avertissement et barre de progression) pour contrôler l'intégrité ZIP de tous les EPUB/KEPUB.
 - **Purge optionnelle des formats MOBI/PRC redondants** : suppression sécurisée (décochée par défaut) des fichiers `.mobi` et `.prc` non chiffrés (vérification de l'en-tête PalmDOC `rec0 + 0x0C`) uniquement lorsqu'un `.epub` source est déjà présent sur le livre, tout en préservant `100 %` des fichiers Amazon `AZW`/`AZW3`.
 - **Nettoyage intelligent & déduplication des tags** : purge des étiquettes parasites (horodatages ISO, fragments de résumés > 55 car., ISBN/ASIN collés, préfixes `Genre :`/`Cycle :` et tags identiques aux noms d'auteurs) et fusion en `O(N)` des variantes d'accents, casse, tirets et singulier/pluriel (`Thriller` / `Thrillers`).
 - **Fusion canonique des éditeurs & validation des ISBN** : déduplication en `O(N)` des variantes d'éditeurs (`Acme Press` / `Acme Publishing`, `Publisher-A` / `Publisher A`), normalisation et contrôle checksum modulo 10/11 des ISBN-10/13, extraction des ISBN-13 encapsulés et purge des faux ISBN (hashs/IDs internes).

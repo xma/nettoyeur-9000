@@ -1,3 +1,4 @@
+import struct
 from datetime import datetime, timezone
 import html, os, zipfile
 import re, unicodedata, html
@@ -439,3 +440,59 @@ def clean_library_tags(db):
         if final != orig:
             tags_upd[bid] = final
     return tags_upd, len(canon_map)
+
+
+def _real_img_size(head):
+    if head.startswith(b'\x89PNG\r\n\x1a\n') and len(head) >= 24:
+        return struct.unpack('>II', head[16:24])
+    if head.startswith(b'\xff\xd8'):
+        i, best = 2, None
+        while i + 9 < len(head):
+            if head[i] != 0xff:
+                break
+            marker = head[i + 1]
+            if marker in (0xc0, 0xc1, 0xc2):
+                h, w = struct.unpack('>HH', head[i + 5 : i + 9])
+                if not best or w * h > best[0] * best[1]:
+                    best = (w, h)
+            if marker in (0xd9, 0xda):
+                break
+            seg_len = struct.unpack('>H', head[i + 2 : i + 4])[0]
+            i += 2 + seg_len
+        return best
+    return None
+
+def upgrade_covers_from_epub(db):
+    upgraded = {}
+    for bid in db.all_book_ids():
+        if 'EPUB' not in db.formats(bid):
+            continue
+        ep = db.format_abspath(bid, 'EPUB')
+        if not ep or not os.path.exists(ep) or not zipfile.is_zipfile(ep):
+            continue
+        cpath = os.path.join(os.path.dirname(ep), 'cover.jpg')
+        cur_area = 0
+        if db.field_for('has_cover', bid) and os.path.exists(cpath):
+            with open(cpath, 'rb') as f:
+                dims = _real_img_size(f.read(131072))
+            if not dims:
+                continue
+            w, h = dims
+            if w >= 300 and h >= 450:
+                continue
+            cur_area = w * h
+        try:
+            with zipfile.ZipFile(ep) as z:
+                best = None
+                for n in z.namelist():
+                    if n.lower().endswith(('.jpg', '.jpeg', '.png')):
+                        with z.open(n) as zf:
+                            d = _real_img_size(zf.read(131072))
+                        if d and d[0] * d[1] > cur_area * 1.5 and d[0] >= 300 and d[1] >= 400:
+                            if not best or d[0] * d[1] > best[1][0] * best[1][1]:
+                                best = (n, d)
+                if best:
+                    upgraded[bid] = z.read(best[0])
+        except Exception:
+            pass
+    return upgraded
