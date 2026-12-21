@@ -207,3 +207,32 @@ def fix_missing_pubdates(db):
         if yr:
             pub_upd[bid] = datetime(yr, 1, 1, 12, 0, tzinfo=timezone.utc)
     return pub_upd
+
+
+def _has_palmdoc_drm(path):
+    try:
+        with open(path, 'rb') as f:
+            head = f.read(512)
+        if len(head) >= 0x52:
+            rec0 = int.from_bytes(head[0x4E:0x52], 'big')
+            if len(head) >= rec0 + 0x0E:
+                return int.from_bytes(head[rec0 + 0x0C : rec0 + 0x0E], 'big') != 0
+    except Exception:
+        return True
+    return False
+
+def find_redundant_mobi(db):
+    to_remove = {}
+    for bid in db.all_book_ids():
+        fmts = set(db.formats(bid))
+        if 'EPUB' not in fmts:
+            continue
+        cand = []
+        for fmt in ('MOBI', 'PRC'):
+            if fmt in fmts:
+                fp = db.format_abspath(bid, fmt)
+                if fp and os.path.exists(fp) and not _has_palmdoc_drm(fp):
+                    cand.append(fmt)
+        if cand:
+            to_remove[bid] = cand
+    return to_remove
