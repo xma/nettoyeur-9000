@@ -2,8 +2,8 @@ import os, shutil, sqlite3, time
 from collections import defaultdict
 from qt.core import QDialog, QVBoxLayout, QTabWidget, QWidget, QTextEdit, QPushButton, QMessageBox
 from calibre.gui2.actions import InterfaceAction
-from calibre_plugins.nettoyeur_9000.rules import BAD_RE, TAG_MAP, JUNK_TAG_RE, norm, strip_accents, is_mono_pseudo, clean_title, clean_authors, analyze_series_dynamic
-from calibre_plugins.nettoyeur_9000.dedup import find_duplicates
+from calibre_plugins.nettoyeur_9000.rules import BAD_RE, TAG_MAP, JUNK_TAG_RE, norm, strip_accents, is_mono_pseudo, clean_title, clean_authors, clean_author_case, find_alien_books, find_broken_ocr, analyze_series_dynamic
+from calibre_plugins.nettoyeur_9000.dedup import find_duplicates, find_author_merges
 
 class Nettoyeur9000Action(InterfaceAction):
     name = 'Nettoyeur 9000'
@@ -16,13 +16,24 @@ class Nettoyeur9000Action(InterfaceAction):
         lay = QVBoxLayout(dlg); tabs = QTabWidget(); lay.addWidget(tabs)
         w1 = QWidget(); l1 = QVBoxLayout(w1); log1 = QTextEdit(readOnly=True); l1.addWidget(log1)
         t_fix = {b: clean_title(db.field_for('title', b)) for b in db.all_book_ids() if clean_title(db.field_for('title', b)) != db.field_for('title', b)}
-        a_fix = {b: clean_authors(db.field_for('authors', b)) for b in db.all_book_ids() if clean_authors(db.field_for('authors', b)) != db.field_for('authors', b)}
+        a_fix = {b: tuple(clean_author_case(x) for x in clean_authors(db.field_for('authors', b))) for b in db.all_book_ids() if tuple(clean_author_case(x) for x in clean_authors(db.field_for('authors', b))) != db.field_for('authors', b)}
+        aliens = find_alien_books(db)
+        broken_ocr = find_broken_ocr(db)
         books, pairs, acounts = find_duplicates(db)
-        log1.setPlainText(f"Titres : {len(t_fix)} | Auteurs : {len(a_fix)} | Paires doublons : {len(pairs)}\n\n" + "\n".join(f"[{', '.join(a['auths'])}] {a['id']} '{a['raw_t']}' <-> {b['id']} '{b['raw_t']}'" for a, b in pairs[:45]))
+        a_merges = find_author_merges(db)
+        preview = [f"{s} -> {d}" for s, d in list(a_merges.items())[:25]] + [f"[{', '.join(a['auths'])}] {a['id']} '{a['raw_t']}' <-> {b['id']} '{b['raw_t']}'" for a, b in pairs[:30]]
+        ocr_lines = [f"[OCR CASSÉ] {bid} ({astr}) : {t} — {cnt} glitches {ex}" for cnt, bid, astr, t, ex in broken_ocr[:15]]
+        alien_lines = [f"[ALIEN] {bid} ({astr}) : {t}" for bid, astr, t in aliens[:15]]
+        log1.setPlainText(f"Titres : {len(t_fix)} | Auteurs nettoyés : {len(a_fix)} | Auteurs fusionnés : {len(a_merges)} | Paires doublons : {len(pairs)} | Intrus : {len(aliens)} | OCR cassés : {len(broken_ocr)}\n\n" + "\n".join(ocr_lines + alien_lines + preview))
         b1 = QPushButton('1. Sauvegarder & Appliquer Nettoyage Integral'); l1.addWidget(b1)
         def run1():
             shutil.copy2(os.path.join(db.library_path, 'metadata.db'), os.path.join(db.library_path, f'metadata.db.bak_{int(time.time())}'))
             if t_fix: db.set_field('title', t_fix)
+            if a_merges:
+                for bid in db.all_book_ids():
+                    cur = a_fix.get(bid, db.field_for('authors', bid))
+                    nxt = tuple(dict.fromkeys(a_merges.get(a, a) for a in cur))
+                    if nxt != db.field_for('authors', bid): a_fix[bid] = nxt
             if a_fix: db.set_field('authors', a_fix)
             parent = {b['id']: b['id'] for b in books}
             def find(x):

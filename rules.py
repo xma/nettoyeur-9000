@@ -1,3 +1,4 @@
+import html, os, zipfile
 import re, unicodedata, html
 from collections import Counter, defaultdict
 
@@ -71,3 +72,63 @@ def analyze_series_dynamic(db):
         elif s in canon_map:
             s_fix[bid] = canon_map[s]
     return s_fix
+
+
+AUTHOR_PARTICLES = {"de", "du", "des", "van", "von", "der", "den", "da", "del", "di", "la", "le", "les"}
+ALIEN_AUTH_RE = re.compile(r"(service|minist[eè]re|inspection|d[eé]partemental|comit[eé]|direction|syndicat|commission|secr[eé]tariat|pr[eé]fecture|r[eé]gional|travail|kindle|amazon|calibre|microsoft|adobe|apple)", re.I)
+ALIEN_TITLE_RE = re.compile(r"\b(accord national|convention collective|d[eé]cret|arr[eê]t[eé]|circulaire|guide d['’]utilisation|comit[eé] de concertation|projet d'accord|propri[eé]t[eé] titre|votre kindle)\b", re.I)
+
+def clean_author_case(name):
+    if not name or len(name) > 45 or "|" in name: return name
+    out = []
+    for i, p in enumerate(name.split(" ")):
+        fsub = []
+        for tok in re.split(r"([-'])", p):
+            if not tok or tok in ("-", "'") or (len(tok.rstrip(".")) == 1 and tok.isupper()):
+                fsub.append(tok)
+            elif (tok.isupper() or tok.islower()) and len(tok) >= 2 and any(c.isalpha() for c in tok) and not any(c.isdigit() for c in tok):
+                fsub.append(tok.lower() if (i > 0 and tok.lower() in AUTHOR_PARTICLES) else tok.capitalize())
+            else:
+                fsub.append(tok)
+        out.append("".join(fsub))
+    return " ".join(out)
+
+def find_alien_books(db):
+    aliens = []
+    for bid in db.all_book_ids():
+        title = db.field_for('title', bid) or ''
+        auths = db.field_for('authors', bid) or ()
+        astr = ', '.join(auths)
+        if len(astr) > 60 or ALIEN_AUTH_RE.search(astr) or ALIEN_TITLE_RE.search(title):
+            aliens.append((bid, astr, title))
+    return aliens
+
+
+STYLE_RE = re.compile(r"<style[^>]*>.*?</style>", re.I | re.S)
+TAG_HTML_RE = re.compile(r"<[^>]+>")
+OCR_GLITCH_RE = re.compile(r"[A-Za-zÀ-ÿ][~|^`¤§¬¦\\][A-Za-zÀ-ÿ0-9]|[A-Za-zÀ-ÿ]{2,}[!@#$%*+=][A-Za-zÀ-ÿ]{2,}|[A-Za-zÀ-ÿ]\d[A-Za-zÀ-ÿ]{2,}")
+
+def find_broken_ocr(db):
+    broken = []
+    lib = getattr(db, 'library_path', '')
+    if not lib: return broken
+    for bid in db.all_book_ids():
+        if 'EPUB' not in db.formats(bid): continue
+        ep_path = db.format_abspath(bid, 'EPUB')
+        if not ep_path or not os.path.exists(ep_path): continue
+        try:
+            with zipfile.ZipFile(ep_path) as z:
+                htmls = [n for n in z.namelist() if n.endswith(('html', 'htm', 'xhtml'))]
+                sample = ''
+                for h in htmls[:3]:
+                    with z.open(h) as fp:
+                        raw = STYLE_RE.sub(' ', fp.read(6000).decode('utf-8', 'ignore'))
+                        sample += ' ' + html.unescape(TAG_HTML_RE.sub(' ', raw))
+                    if len(sample) >= 3500: break
+                glitches = OCR_GLITCH_RE.findall(' '.join(sample.split())[:3500])
+                if len(glitches) >= 5:
+                    broken.append((len(glitches), bid, ', '.join(db.field_for('authors', bid) or ()), db.field_for('title', bid) or '', glitches[:4]))
+        except Exception:
+            pass
+    broken.sort(reverse=True)
+    return broken

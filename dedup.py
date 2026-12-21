@@ -67,3 +67,41 @@ def find_duplicates(db):
                 elif len(s1) >= 12 and 0.90 <= ratio < 0.95 and (is_mono_pseudo(b1['auths']) != is_mono_pseudo(b2['auths'])): ok = True
                 if ok: pairs.append((b1, b2))
     return books, pairs, acounts
+
+
+DISTINCT_FIRST = {("christie","christopher"), ("francois","frederic"), ("frank","franz"), ("andre","andrea"), ("michel","michele"), ("jean","jeanne"), ("paul","paula"), ("daniel","danielle"), ("eric","erica"), ("laurent","laurence"), ("claude","claudine")}
+
+def find_author_merges(db):
+    rows = [(db.get_item_id('authors', n), n, len(db.books_for_field('authors', db.get_item_id('authors', n)))) for n in db.all_field_names('authors')]
+    def toks(s): return re.findall(r'[a-z0-9]+', strip_accents(s.lower()))
+    def score(it):
+        aid, n, cnt = it
+        t = toks(n)
+        return (',' not in n and not n.endswith('.'), bool(t and len(t[0]) > 1), n != strip_accents(n), not n.islower() and not n.isupper(), cnt, -aid)
+    exact, canon, merges = defaultdict(list), [], {}
+    for r in rows:
+        k = tuple(sorted(toks(r[1])))
+        if k: exact[k].append(r)
+    for grp in exact.values():
+        best = max(grp, key=score)
+        canon.append(best)
+        for it in grp:
+            if it[0] != best[0]: merges[it[1]] = best[1]
+    by_last = defaultdict(list)
+    for it in canon:
+        t = toks(it[1])
+        if len(t) >= 2 and len(t[-1]) >= 4: by_last[t[-1]].append((it, t))
+    for items in by_last.values():
+        for i in range(len(items)):
+            for j in range(i + 1, len(items)):
+                it1, t1 = items[i]; it2, t2 = items[j]
+                f1, f2 = t1[:-1], t2[:-1]
+                ok = False
+                if len(f1) == len(f2) and any(len(w) == 1 for w in f1 + f2) and all(a[0] == b[0] and (len(a) == 1 or len(b) == 1 or a == b) for a, b in zip(f1, f2)):
+                    ok = True
+                elif len(f1) != len(f2) and len(f1[0]) >= 3 and f1[0] == f2[0] and 'et' not in f1 + f2:
+                    ok = True
+                if ok:
+                    best, loser = (it1, it2) if score(it1) >= score(it2) else (it2, it1)
+                    merges[loser[1]] = best[1]
+    return merges
