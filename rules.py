@@ -297,6 +297,7 @@ def _clean_pub_display(s):
     return s
 
 def _canon_pub_key(s):
+    s = re.sub(r'\b(\d+)\s*[xX/\-]\s*(\d+)\b', r'\1\2', s)
     s = unicodedata.normalize('NFKD', s.lower()).encode('ascii', 'ignore').decode()
     s = re.sub(r'\b(editions?|ed|publishing|press|librairie|groupe|france|paris|sa|editeur)\b', ' ', s)
     return re.sub(r'[^a-z0-9]', '', s)
@@ -336,7 +337,12 @@ def clean_publishers_and_isbns(db):
     isbn_purged = 0
     for bid in db.all_book_ids():
         p = db.field_for('publisher', bid)
-        if p in rename_pub:
+        if not p:
+            continue
+        ps = p.strip()
+        if not re.search(r'[A-Za-zÀ-ÿ0-9]', ps) or re.fullmatch(r'[A-Za-zÀ-ÿ0-9][,\.\-_:;/]+', ps):
+            pub_upd[bid] = None
+        elif p in rename_pub:
             pub_upd[bid] = rename_pub[p]
         ids = dict(db.field_for('identifiers', bid) or {})
         if 'isbn' in ids:
