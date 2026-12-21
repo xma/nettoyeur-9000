@@ -236,3 +236,34 @@ def find_redundant_mobi(db):
         if cand:
             to_remove[bid] = cand
     return to_remove
+
+
+def _canon_series_key(s):
+    s = unicodedata.normalize('NFKD', s.lower()).encode('ascii', 'ignore').decode()
+    s = re.sub(r"^(le|la|les|l|the|a|an|un|une)\b[\s'’-]*", '', s)
+    return re.sub(r'[^a-z0-9]', '', s)
+
+def find_series_merges(db):
+    counts = Counter()
+    for bid in db.all_book_ids():
+        s = db.field_for('series', bid)
+        if s:
+            counts[s] += 1
+    buckets = defaultdict(list)
+    for s, cnt in counts.items():
+        k = _canon_series_key(s)
+        if k:
+            buckets[k].append((cnt, s))
+    rename_map = {}
+    for items in buckets.values():
+        if len(items) > 1:
+            items.sort(key=lambda x: (-x[0], -len(x[1]), x[1]))
+            target = items[0][1]
+            for _, src in items[1:]:
+                rename_map[src] = target
+    upd = {}
+    for bid in db.all_book_ids():
+        s = db.field_for('series', bid)
+        if s in rename_map:
+            upd[bid] = rename_map[s]
+    return upd, rename_map

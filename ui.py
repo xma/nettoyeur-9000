@@ -2,7 +2,7 @@ import os, shutil, sqlite3, time
 from collections import defaultdict
 from qt.core import QDialog, QVBoxLayout, QTabWidget, QWidget, QTextEdit, QPushButton, QMessageBox
 from calibre.gui2.actions import InterfaceAction
-from calibre_plugins.nettoyeur_9000.rules import BAD_RE, TAG_MAP, JUNK_TAG_RE, norm, strip_accents, is_mono_pseudo, clean_title, clean_authors, clean_author_case, find_alien_books, find_broken_ocr, fix_book_languages, fix_missing_pubdates, find_redundant_mobi, analyze_series_dynamic
+from calibre_plugins.nettoyeur_9000.rules import BAD_RE, TAG_MAP, JUNK_TAG_RE, norm, strip_accents, is_mono_pseudo, clean_title, clean_authors, clean_author_case, find_alien_books, find_broken_ocr, fix_book_languages, fix_missing_pubdates, find_redundant_mobi, find_series_merges, analyze_series_dynamic
 from calibre_plugins.nettoyeur_9000.dedup import find_duplicates, find_author_merges
 
 class Nettoyeur9000Action(InterfaceAction):
@@ -21,6 +21,7 @@ class Nettoyeur9000Action(InterfaceAction):
         broken_ocr = find_broken_ocr(db)
         lang_fix = fix_book_languages(db)
         pub_fix = fix_missing_pubdates(db)
+        ser_upd, ser_map = find_series_merges(db)
         mobi_del = find_redundant_mobi(db) if self.chk_mobi.isChecked() else {}
         id_fix = {}
         for bid in db.all_book_ids():
@@ -32,13 +33,14 @@ class Nettoyeur9000Action(InterfaceAction):
         preview = [f"{s} -> {d}" for s, d in list(a_merges.items())[:25]] + [f"[{', '.join(a['auths'])}] {a['id']} '{a['raw_t']}' <-> {b['id']} '{b['raw_t']}'" for a, b in pairs[:30]]
         ocr_lines = [f"[OCR CASSÉ] {bid} ({astr}) : {t} — {cnt} glitches {ex}" for cnt, bid, astr, t, ex in broken_ocr[:15]]
         alien_lines = [f"[ALIEN] {bid} ({astr}) : {t}" for bid, astr, t in aliens[:15]]
-        log1.setPlainText(f"Titres : {len(t_fix)} | Auteurs nettoyés : {len(a_fix)} | Auteurs fusionnés : {len(a_merges)} | Paires doublons : {len(pairs)} | Intrus : {len(aliens)} | OCR cassés : {len(broken_ocr)} | Langues : {len(lang_fix)} | Dates : {len(pub_fix)} | MOBI/PRC redondants : {sum(len(v) for v in mobi_del.values())}\n\n" + "\n".join(ocr_lines + alien_lines + preview))
+        log1.setPlainText(f"Titres : {len(t_fix)} | Auteurs nettoyés : {len(a_fix)} | Auteurs fusionnés : {len(a_merges)} | Paires doublons : {len(pairs)} | Intrus : {len(aliens)} | OCR cassés : {len(broken_ocr)} | Langues : {len(lang_fix)} | Dates : {len(pub_fix)} | Séries fusionnées : {len(ser_map)} | MOBI/PRC redondants : {sum(len(v) for v in mobi_del.values())}\n\n" + "\n".join(ocr_lines + alien_lines + preview))
         b1 = QPushButton('1. Sauvegarder & Appliquer Nettoyage Integral'); l1.addWidget(b1)
         def run1():
             shutil.copy2(os.path.join(db.library_path, 'metadata.db'), os.path.join(db.library_path, f'metadata.db.bak_{int(time.time())}'))
             if t_fix: db.set_field('title', t_fix)
             if lang_fix: db.set_field('languages', lang_fix)
             if pub_fix: db.set_field('pubdate', pub_fix)
+            if ser_upd: db.set_field('series', ser_upd)
             if id_fix: db.set_field('identifiers', id_fix)
             if mobi_del: db.remove_formats(mobi_del)
             if a_merges:
