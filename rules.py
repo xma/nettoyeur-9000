@@ -496,3 +496,48 @@ def upgrade_covers_from_epub(db):
         except Exception:
             pass
     return upgraded
+
+
+AMZ_URL_RE = re.compile(
+    r"\s*(?:<a\b[^>]*>)?\s*https?://(?:www\.)?amazon\.[a-z\.]+/[^\s<\"']*/dp/([0-9A-Z]{10})(?:[^\s<\"']*)\s*(?:</a>)?\s*",
+    re.I,
+)
+STYLE_BLOCK_RE = re.compile(r"<style\b[^>]*>.*?</style>|<!--.*?-->", re.I | re.S)
+ATTR_STRIP_RE = re.compile(r"<(p|div|span|font|b|strong|i|em|br)\b[^>]*>", re.I)
+
+def clean_comments_and_recycle_asins(db):
+    comm_upd = {}
+    id_upd = {}
+    recycled = 0
+    for bid in db.all_book_ids():
+        raw = db.field_for('comments', bid)
+        if not raw:
+            continue
+        txt = raw
+        m_amz = AMZ_URL_RE.search(txt)
+        if m_amz:
+            code = m_amz.group(1).upper()
+            ids = dict(db.field_for('identifiers', bid) or {})
+            if _is_valid_isbn(code) and 'isbn' not in ids:
+                ids['isbn'] = code
+                id_upd[bid] = ids
+                recycled += 1
+            elif code.startswith('B0') and 'amazon' not in ids:
+                ids['amazon'] = code
+                id_upd[bid] = ids
+                recycled += 1
+            txt = AMZ_URL_RE.sub(' ', txt)
+        if re.search(r'MsoNormal|<style\b|font-family\s*:|margin-(?:top|bottom)\s*:|<!--|class="?Mso', txt, re.I):
+            txt = STYLE_BLOCK_RE.sub('', txt)
+            txt = ATTR_STRIP_RE.sub(
+                lambda m: '<br>' if m.group(1).lower() == 'br' else ('<p>' if m.group(1).lower() in ('p', 'div') else ''),
+                txt,
+            )
+            txt = re.sub(r'</(?:div|span|font)>', lambda m: '</p>' if 'div' in m.group(0).lower() else '', txt, flags=re.I)
+            txt = re.sub(r'<p>\s*</p>', '', txt, flags=re.I)
+        plain = ' '.join(TAG_HTML_RE.sub(' ', html.unescape(txt)).split()).strip()
+        if len(plain) < 15:
+            comm_upd[bid] = None
+        elif txt.strip() != raw.strip():
+            comm_upd[bid] = txt.strip()
+    return comm_upd, id_upd, recycled
