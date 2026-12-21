@@ -132,3 +132,33 @@ def find_broken_ocr(db):
             pass
     broken.sort(reverse=True)
     return broken
+
+
+FR_STOP_RE = re.compile(r"\b(le|la|les|des|une|dans|pour|avec|sur|sans|sous|entre|chez|vers|aux|du|au|est|sont|mais|ou|donc|or|ni|car|que|qui|quoi|dont|où|il|elle|ils|elles|nous|vous|je|tu|pas|plus|comme|tout|tous|cette|ces)\b", re.I)
+EN_STOP_RE = re.compile(r"\b(the|of|and|with|from|into|for|about|that|this|have|had|was|were|are|his|her|their|they|she|he|you|not|but|what|which|when|where|who)\b", re.I)
+
+def fix_book_languages(db):
+    lang_upd = {}
+    for bid in db.all_book_ids():
+        langs = db.field_for('languages', bid)
+        if not langs or 'eng' not in langs:
+            continue
+        title = db.field_for('title', bid) or ''
+        sample = ''
+        if 'EPUB' in db.formats(bid):
+            ep = db.format_abspath(bid, 'EPUB')
+            if ep and os.path.exists(ep):
+                try:
+                    with zipfile.ZipFile(ep) as z:
+                        htmls = [n for n in z.namelist() if n.endswith(('html', 'htm', 'xhtml'))]
+                        for h in htmls[:4]:
+                            with z.open(h) as fp:
+                                sample += ' ' + TAG_HTML_RE.sub(' ', fp.read(4000).decode('utf-8', 'ignore'))
+                            if len(sample) >= 3000: break
+                except Exception:
+                    pass
+        txt = title + ' ' + sample[:3000]
+        f, e = len(FR_STOP_RE.findall(txt)), len(EN_STOP_RE.findall(txt))
+        if not (e >= 15 and e > f * 3):
+            lang_upd[bid] = ('fra',)
+    return lang_upd

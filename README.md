@@ -4,6 +4,7 @@ Plugin Calibre d'entretien de bibliothèque : normalisation des titres/auteurs,
 détection dynamique des séries, nettoyage des tags, déduplication et outils Kobo.
 
 ## Fonctionnalités
+- **Correction automatique des langues** : détection hybride (texte interne EPUB + titre) pour basculer en français (`fra`) les livres mal étiquetés en anglais (`eng`).
 - **Détection des scans OCR cassés** : analyse rapide du texte interne des EPUB (avec décodage des entités HTML) pour signaler les numérisations illisibles.
 - **Normalisation de la casse & détection d'intrus** : correction des noms en majuscules (`Prénom NOM` → `Prénom Nom`) et signalement des fichiers système ou administratifs.
 - **Déduplication d'auteurs** : fusion canonique des variantes d'accents, casse, inversions `Nom, Prénom` et initiales (`Prénom Nom` ↔ `Prénom Initiale. Nom`).
