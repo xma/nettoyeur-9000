@@ -1,5 +1,36 @@
 # Nettoyeur 9000
 
+> [🇬🇧 English](#english) · [🇫🇷 Français](#francais)
+
+<a id="english"></a>
+## 🇬🇧 English
+
+**Nettoyeur 9000** is a fast, non-destructive Calibre plugin designed to clean up large ebook libraries (5,000+ books), detect duplicates in linear time, fix metadata issues, and back up or restore Kobo reading progress.
+
+### Key Features
+
+- **Smart Title & Author Cleanup**: Removes file extensions, trailing release/team tags, genre subtitles (`: roman`, `: thriller`), and `(YYYY)` year suffixes; normalizes `Last, First` author names, fixes uppercase/lowercase drift, and splits concatenated co-authors.
+- **Canonical Series Merging & Conflict Detection**: Automatically merges series split by leading articles (`Le`/`La`/`L'`), accents, case, or hyphens, and flags series with duplicate volume numbers (`series_index`).
+- **Missing Publication Date Recovery**: Restores missing (`0101`) publication dates offline from internal EPUB `.opf` headers, copyright/colophon pages, book summaries, or `(YYYY)` title suffixes, and strips file extensions from ISBN identifiers.
+- **Optional Redundant MOBI/PRC Purge**: Safely removes unencrypted `.mobi` and `.prc` files (checked via PalmDOC header `rec0 + 0x0C`) only when a clean `.epub` source already exists, while strictly preserving `100 %` of Amazon `AZW`/`AZW3` files.
+- **Fast Duplicate Detection**: Finds exact and fuzzy book/author duplicates in `O(N)` linear time using canonical buckets instead of slow quadratic comparisons.
+- **Kobo Reading Progress Backup & Restore**: Exports and restores `PercentRead`, `ReadStatus`, and timestamps directly from/to `KoboReader.sqlite` across device resets or migrations.
+
+### Installation
+
+1. Download the latest `Nettoyeur_9000.zip` from the [Releases](https://github.com) page.
+2. Open **Calibre** -> **Preferences** -> **Plugins** -> **Load plugin from file** and select `Nettoyeur_9000.zip`.
+3. Restart Calibre (or install via CLI: `calibre-customize -a Nettoyeur_9000.zip`).
+
+### Safety First
+
+Every destructive action in Calibre or on a connected Kobo reader automatically creates a timestamped backup (`metadata.db.bak_*` / `KoboReader.sqlite.bak_*`) before writing any changes.
+
+---
+
+<a id="francais"></a>
+## 🇫🇷 Français
+
 Plugin Calibre d'entretien de bibliothèque : normalisation des titres/auteurs,
 détection dynamique des séries, nettoyage des tags, déduplication et outils Kobo.
 
