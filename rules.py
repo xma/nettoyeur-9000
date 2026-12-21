@@ -267,3 +267,18 @@ def find_series_merges(db):
         if s in rename_map:
             upd[bid] = rename_map[s]
     return upd, rename_map
+
+
+def find_duplicate_series_indices(db):
+    by_ser = defaultdict(list)
+    for bid in db.all_book_ids():
+        s = db.field_for('series', bid)
+        if s:
+            by_ser[s].append((db.field_for('series_index', bid), bid, db.field_for('title', bid) or ''))
+    conflicts = []
+    for s, items in sorted(by_ser.items()):
+        cnt = Counter(idx for idx, _, _ in items)
+        dups = sorted(idx for idx, c in cnt.items() if c > 1)
+        if dups:
+            conflicts.append((s, dups, items))
+    return conflicts
