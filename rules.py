@@ -175,7 +175,10 @@ def fix_missing_pubdates(db):
         if pub and pub.year >= 1450:
             continue
         yr = None
-        if 'EPUB' in db.formats(bid):
+        m_t = TITLE_YEAR_RE.search(db.field_for('title', bid) or '')
+        if m_t and 1800 <= int(m_t.group(1)) <= 2026:
+            yr = int(m_t.group(1))
+        if not yr and 'EPUB' in db.formats(bid):
             ep = db.format_abspath(bid, 'EPUB')
             if ep and os.path.exists(ep):
                 try:

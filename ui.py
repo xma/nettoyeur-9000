@@ -21,6 +21,11 @@ class Nettoyeur9000Action(InterfaceAction):
         broken_ocr = find_broken_ocr(db)
         lang_fix = fix_book_languages(db)
         pub_fix = fix_missing_pubdates(db)
+        id_fix = {}
+        for bid in db.all_book_ids():
+            ids = db.field_for('identifiers', bid) or {}
+            new_ids = {k: re.sub(r'\.(epub|pdf|mobi)$', '', v, flags=re.I) for k, v in ids.items()}
+            if new_ids != ids: id_fix[bid] = new_ids
         books, pairs, acounts = find_duplicates(db)
         a_merges = find_author_merges(db)
         preview = [f"{s} -> {d}" for s, d in list(a_merges.items())[:25]] + [f"[{', '.join(a['auths'])}] {a['id']} '{a['raw_t']}' <-> {b['id']} '{b['raw_t']}'" for a, b in pairs[:30]]
@@ -33,6 +38,7 @@ class Nettoyeur9000Action(InterfaceAction):
             if t_fix: db.set_field('title', t_fix)
             if lang_fix: db.set_field('languages', lang_fix)
             if pub_fix: db.set_field('pubdate', pub_fix)
+            if id_fix: db.set_field('identifiers', id_fix)
             if a_merges:
                 for bid in db.all_book_ids():
                     cur = a_fix.get(bid, db.field_for('authors', bid))
