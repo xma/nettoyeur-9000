@@ -191,14 +191,19 @@ def fix_missing_pubdates(db):
                         if not yr:
                             htmls = sorted(n for n in z.namelist() if n.endswith(('html', 'htm', 'xhtml')))
                             txt = ''
-                            for h in htmls[:3] + htmls[-1:]:
+                            for h in htmls[:4] + htmls[-2:]:
                                 with z.open(h) as fp:
                                     txt += ' ' + TAG_HTML_RE.sub(' ', fp.read(4000).decode('utf-8', 'ignore'))
-                            m = COPY_DATE_RE.search(txt)
+                            m = COPY_DATE_RE.search(html.unescape(txt))
                             if m and 1800 <= int(m.group(1)) <= 2026:
                                 yr = int(m.group(1))
                 except Exception:
                     pass
+        if not yr:
+            desc = db.field_for('comments', bid) or ''
+            md = DESC_DATE_RE.search(TAG_HTML_RE.sub(' ', desc))
+            if md and 1800 <= int(md.group(1)) <= 2026:
+                yr = int(md.group(1))
         if yr:
             pub_upd[bid] = datetime(yr, 1, 1, 12, 0, tzinfo=timezone.utc)
     return pub_upd
