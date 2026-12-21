@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 import html, os, zipfile
 import re, unicodedata, html
 from collections import Counter, defaultdict
@@ -162,3 +163,39 @@ def fix_book_languages(db):
         if not (e >= 15 and e > f * 3):
             lang_upd[bid] = ('fra',)
     return lang_upd
+
+
+OPF_DATE_RE = re.compile(r"<dc:date[^>]*>\s*(\d{4})", re.I)
+COPY_DATE_RE = re.compile(r"(?:©|copyright|d[ée]p[ôo]t\s+l[ée]gal|paru\s+en|[ée]ditions?[^0-9]{0,25})\D{0,15}((?:18|19|20)\d{2})", re.I)
+
+def fix_missing_pubdates(db):
+    pub_upd = {}
+    for bid in db.all_book_ids():
+        pub = db.field_for('pubdate', bid)
+        if pub and pub.year >= 1450:
+            continue
+        yr = None
+        if 'EPUB' in db.formats(bid):
+            ep = db.format_abspath(bid, 'EPUB')
+            if ep and os.path.exists(ep):
+                try:
+                    with zipfile.ZipFile(ep) as z:
+                        opf = next((n for n in z.namelist() if n.endswith('.opf')), None)
+                        if opf:
+                            m = OPF_DATE_RE.search(z.read(opf).decode('utf-8', 'ignore'))
+                            if m and 1450 <= int(m.group(1)) <= 2026:
+                                yr = int(m.group(1))
+                        if not yr:
+                            htmls = sorted(n for n in z.namelist() if n.endswith(('html', 'htm', 'xhtml')))
+                            txt = ''
+                            for h in htmls[:3] + htmls[-1:]:
+                                with z.open(h) as fp:
+                                    txt += ' ' + TAG_HTML_RE.sub(' ', fp.read(4000).decode('utf-8', 'ignore'))
+                            m = COPY_DATE_RE.search(txt)
+                            if m and 1800 <= int(m.group(1)) <= 2026:
+                                yr = int(m.group(1))
+                except Exception:
+                    pass
+        if yr:
+            pub_upd[bid] = datetime(yr, 1, 1, 12, 0, tzinfo=timezone.utc)
+    return pub_upd
