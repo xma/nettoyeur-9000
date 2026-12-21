@@ -1,3 +1,4 @@
+from difflib import SequenceMatcher
 import struct
 from datetime import datetime, timezone
 import html, os, zipfile
@@ -564,3 +565,55 @@ def clean_comments_and_recycle_asins(db):
         elif txt.strip() != raw.strip():
             comm_upd[bid] = txt.strip()
     return comm_upd, id_upd, recycled
+
+SELF_PUB_RE = re.compile(
+    r"^\s*\(?\s*(?:auto[\s\-]?[ée]dit(?:ion|[ée])|self[\s\-]?(?:published|publishing|edited)|"
+    r"createspace(?:\s+independent\s+publishing\s+platform)?|kindle\s+direct\s+publishing|kdp)\s*\)?\s*$",
+    re.I,
+)
+PUB_NOISE_RE = re.compile(r"\s*(?:\((?:https?://[^)]+|fait\s+par[^)]+|ebook\s+de[^)]+)\)|/\s*epub-online)\s*$", re.I)
+
+def polish_publishers_and_small_covers(db):
+    counts = Counter()
+    for bid in db.all_book_ids():
+        p = db.field_for('publisher', bid)
+        if p:
+            counts[p] += 1
+    majors = [p for p, c in counts.items() if c >= 5 and len(p.strip()) >= 5]
+    fuzzy_map = {}
+    for p, c in counts.items():
+        if c < 5 and len(p.strip()) >= 6:
+            nk = _canon_pub_key(p)
+            for m in majors:
+                mk = _canon_pub_key(m)
+                if nk and mk and nk != mk and abs(len(nk) - len(mk)) <= 2 and SequenceMatcher(None, nk, mk).ratio() >= 0.88:
+                    fuzzy_map[p] = m
+                    break
+    pub_upd, cov_upd = {}, {}
+    for bid in db.all_book_ids():
+        p = (db.field_for('publisher', bid) or '').strip()
+        if p:
+            cleaned = PUB_NOISE_RE.sub('', p).strip()
+            if re.fullmatch(r'\d{4}', cleaned):
+                pub_upd[bid] = None
+            elif SELF_PUB_RE.match(cleaned):
+                au = db.field_for('authors', bid) or ()
+                if au:
+                    pub_upd[bid] = au[0]
+            elif cleaned in fuzzy_map:
+                pub_upd[bid] = fuzzy_map[cleaned]
+            elif cleaned != p:
+                pub_upd[bid] = cleaned
+        if 'EPUB' in db.formats(bid):
+            ep = db.format_abspath(bid, 'EPUB')
+            cp = os.path.join(os.path.dirname(ep), 'cover.jpg') if ep else ''
+            csz = os.path.getsize(cp) if (db.field_for('has_cover', bid) and os.path.exists(cp)) else 0
+            if csz < 20480 and ep and zipfile.is_zipfile(ep):
+                try:
+                    with zipfile.ZipFile(ep) as z:
+                        cs = [(z.getinfo(n).file_size, n) for n in z.namelist() if n.lower().endswith(('.jpg', '.jpeg', '.png')) and 'cover' in os.path.basename(n).lower() and 'back' not in os.path.basename(n).lower()]
+                        if cs and max(cs)[0] > max(csz * 2, 20480):
+                            cov_upd[bid] = z.read(max(cs)[1])
+                except Exception:
+                    pass
+    return pub_upd, cov_upd

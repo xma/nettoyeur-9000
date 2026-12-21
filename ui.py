@@ -2,7 +2,7 @@ import os, shutil, sqlite3, time
 from collections import defaultdict
 from qt.core import QDialog, QVBoxLayout, QTabWidget, QWidget, QTextEdit, QPushButton, QMessageBox
 from calibre.gui2.actions import InterfaceAction
-from calibre_plugins.nettoyeur_9000.rules import BAD_RE, TAG_MAP, JUNK_TAG_RE, norm, strip_accents, is_mono_pseudo, clean_title, clean_authors, clean_author_case, find_alien_books, find_broken_ocr, fix_book_languages, fix_missing_pubdates, find_redundant_mobi, find_series_merges, find_duplicate_series_indices, clean_publishers_and_isbns, clean_library_tags, upgrade_covers_from_epub, clean_comments_and_recycle_asins, analyze_series_dynamic
+from calibre_plugins.nettoyeur_9000.rules import BAD_RE, TAG_MAP, JUNK_TAG_RE, norm, strip_accents, is_mono_pseudo, clean_title, clean_authors, clean_author_case, find_alien_books, find_broken_ocr, fix_book_languages, fix_missing_pubdates, find_redundant_mobi, find_series_merges, find_duplicate_series_indices, clean_publishers_and_isbns, clean_library_tags, upgrade_covers_from_epub, clean_comments_and_recycle_asins, polish_publishers_and_small_covers, analyze_series_dynamic
 from calibre_plugins.nettoyeur_9000.dedup import find_duplicates, find_author_merges
 
 class Nettoyeur9000Action(InterfaceAction):
@@ -33,6 +33,9 @@ class Nettoyeur9000Action(InterfaceAction):
                 tags_upd[b_id] = base_t
         tags_upd, tag_merges = clean_library_tags(db)
         cov_upd = upgrade_covers_from_epub(db)
+        pub_pol, cov_pol = polish_publishers_and_small_covers(db)
+        pub_clean.update(pub_pol)
+        cov_upd.update(cov_pol)
         comm_upd, amz_id_upd, amz_recycled = clean_comments_and_recycle_asins(db)
         mobi_del = find_redundant_mobi(db) if self.chk_mobi.isChecked() else {}
         id_fix = {}
