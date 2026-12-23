@@ -5,7 +5,7 @@
 <a id="english"></a>
 ## 🇬🇧 English
 
-**Library Cleaner** is a fast, non-destructive Calibre plugin designed to clean up large ebook libraries, detect duplicates in linear time, fix metadata issues, and back up or restore Kobo reading progress.
+**Library Cleaner** is a fast, non-destructive Calibre plugin designed to clean up large ebook libraries, detect duplicates in linear time, fix metadata issues.
 
 ### Key Features
 
@@ -18,7 +18,6 @@
 - **HD Cover Upgrade & ZIP Integrity Check**: Replaces missing or low-resolution (`< 300x450 px`) covers with high-resolution cover images embedded inside the book's EPUB, and includes a dedicated progress-tracked ZIP integrity scanner for all EPUB/KEPUB files.
 - **Optional Redundant MOBI/PRC Purge**: Safely removes unencrypted `.mobi` and `.prc` files (checked via PalmDOC header `rec0 + 0x0C`) only when a clean `.epub` source already exists, while strictly preserving `100 %` of Amazon `AZW`/`AZW3` files.
 - **Fast Duplicate Detection**: Finds exact and fuzzy book/author duplicates in `O(N)` linear time using canonical buckets instead of slow quadratic comparisons.
-- **Kobo Reading Progress Backup & Restore**: Exports and restores `PercentRead`, `ReadStatus`, and timestamps directly from/to `KoboReader.sqlite` across device resets or migrations.
 
 ### Installation
 
@@ -28,7 +27,7 @@
 
 ### Safety First
 
-Every destructive action in Calibre or on a connected Kobo reader automatically creates a timestamped backup (`metadata.db.bak_*` / `KoboReader.sqlite.bak_*`) before writing any changes.
+Every destructive action in Calibre automatically creates a timestamped backup (`metadata.db.bak_*`) before writing any changes.
 
 ---
 
@@ -36,7 +35,7 @@ Every destructive action in Calibre or on a connected Kobo reader automatically 
 ## 🇫🇷 Français
 
 Plugin Calibre d'entretien de bibliothèque : normalisation des titres/auteurs,
-détection dynamique des séries, nettoyage des tags, déduplication et outils Kobo.
+détection dynamique des séries, nettoyage des tags, déduplication.
 
 ## Fonctionnalités
 - **Nettoyage des résumés & recyclage d'ISBN/ASIN** : purge des feuilles de style Word/HTML sales (`MsoNormal`, `<style>`), suppression des faux résumés (`< 15` car.) et des URLs marchandes en fin de résumé tout en recyclant les ISBN-10 / ASIN valides qu'elles contiennent.
