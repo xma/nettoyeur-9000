@@ -5,19 +5,30 @@ import html, os, zipfile
 import re, unicodedata, html
 from collections import Counter, defaultdict
 
-BAD_RE = re.compile(r'^(team\s*alexandriz|alexandriz|inconnu(\(e\))?|unknown|administrateur|admin|usager|moi|winxp|salutation|andro|fl|utilisateur|ta|jehan|737956)$', re.I)
-GENERIC_FAKE_SER_RE = re.compile(r'^(?:documents?(?:\s*&\s*t\u00e9moignages?)?|essais?|romans?|policiers?|folio|livre\s+de\s+poche|pocket|j\'ai\s+lu|\d[\d\.\-]{6,})$', re.I)
+BAD_RE = re.compile(r'^(?:team\s*alexandriz|alexandriz|dcp|b00k|v4v|gooner|d3ad|nogrp|sanet|mobilism|myanonamouse|mam|avaxhome|libgen|z-?library|anna\'?s\s*archive|inconnu(?:\(e\))?|unknown|anonymous|administrateur|admin|usager|user|owner|moi|winxp|pc|salutation|andro|fl|utilisateur|ta|jehan|737956)$', re.I)
+GENERIC_FAKE_SER_RE = re.compile(r'^(?:documents?(?:\s*&\s*t\u00e9moignages?)?|essais?|romans?|policiers?|novels?|thrillers?|mysteries|folio|livre\s+de\s+poche|pocket|j\'ai\s+lu|penguin\s+classics|oxford\s+world\'?s\s+classics|vintage|bantam|harlequin|kindle\s+edition|\d[\d\.\-]{6,})$', re.I)
 TAG_MAP = {
-    'sf': 'Science-Fiction', 'science fiction': 'Science-Fiction', 'sci-fi': 'Science-Fiction',
+    'sf': 'Science-Fiction', 'science fiction': 'Science-Fiction', 'sci-fi': 'Science-Fiction', 'scifi': 'Science-Fiction',
     'genre:sciencefiction': 'Science-Fiction', 'genre : sf': 'Science-Fiction',
-    'romans': 'Roman', 'fiction': 'Roman', 'general': 'Roman', 'literary': 'Roman', 'literature': 'Roman',
-    'roman historique': 'Historique', 'histoire': 'Historique', 'roman fantastique': 'Fantastique',
-    'policiers': 'Policier', 'polar': 'Policier',
+    'romans': 'Fiction', 'roman': 'Fiction', 'fiction': 'Fiction', 'general': 'Fiction',
+    'literary': 'Literary Fiction', 'literary fiction': 'Literary Fiction', 'literature': 'Literature',
+    'roman historique': 'Historical Fiction', 'histoire': 'History', 'history': 'History', 'historical': 'Historical Fiction', 'historical fiction': 'Historical Fiction',
+    'roman fantastique': 'Fantasy', 'fantastique': 'Fantasy', 'fantasy': 'Fantasy',
+    'policiers': 'Mystery & Thriller', 'polar': 'Mystery & Thriller', 'policier': 'Mystery & Thriller',
+    'mystery': 'Mystery & Thriller', 'detective': 'Mystery & Thriller', 'crime': 'Mystery & Thriller', 'crime fiction': 'Mystery & Thriller',
+    'thriller': 'Mystery & Thriller', 'thrillers': 'Mystery & Thriller', 'suspense': 'Mystery & Thriller',
+    'biographie': 'Biography & Memoir', 'biography': 'Biography & Memoir', 'memoir': 'Biography & Memoir', 'autobiography': 'Biography & Memoir',
+    'jeunesse': 'Young Adult', 'young adult': 'Young Adult', 'ya': 'Young Adult',
+    'bande dessinee': 'Comics & Graphic Novels', 'bd': 'Comics & Graphic Novels', 'comics': 'Comics & Graphic Novels', 'graphic novel': 'Comics & Graphic Novels', 'graphic novels': 'Comics & Graphic Novels',
+    'horreur': 'Horror', 'horror': 'Horror', 'romance': 'Romance',
+    'essai': 'Non-Fiction', 'essais': 'Non-Fiction', 'non-fiction': 'Non-Fiction', 'nonfiction': 'Non-Fiction',
+    'classique': 'Classics', 'classiques': 'Classics', 'classics': 'Classics',
+    'cuisine': 'Cooking & Food', 'cooking': 'Cooking & Food', 'cookbook': 'Cooking & Food', 'cookbooks': 'Cooking & Food',
 }
-JUNK_TAG_RE = re.compile(r'^(?:from:|lang:|state:|length:|genre:|diffus\u00e9 par|team\s*alexandriz|alexandriz|non\s*lu|rl\d+|epub|ebook|ocr|calibre|french|fr$)', re.I)
+JUNK_TAG_RE = re.compile(r'^(?:from:|lang:|state:|length:|genre:|diffus\u00e9 par|team\s*alexandriz|alexandriz|dcp|b00k|v4v|gooner|d3ad|nogrp|sanet|mobilism|myanonamouse|libgen|z-?library|retail(?:\s*(?:epub|mobi|azw3?))?|fixed|repack|proper|unproofed|proofed|scanned|converted|non\s*lu|unread|to-?read|currently-?reading|rl\d+|epub|kepub|mobi|azw3?|pdf|ebooks?|ocr|calibre|kindle|kobo|nook|audible|kindle\s+unlimited|nyt\s+bestseller|new\s+york\s+times\s+bestseller|[a-z]{3}\d{6}|french|english|german|spanish|italian|fr$|en$|de$|es$|it$)', re.I)
 ROMAN_RE = re.compile(r'\b(?:xvi?|xv|xiv|xiii|xii|xi|x|ix|viii|vii|vi|v|iv|iii|ii|i)\b', re.I)
-SUFFIX_RE = re.compile(r'(?:\s*\([^()]+\))+\s*$|\s*[\s:\-,]+(?:roman|romans|nouvelles?|r\u00e9cit|essai|thriller|policier|tome\s*\d+|livre\s*\d+|vol\.?\s*\d+)\s*$', re.I)
-PREFIX_RE = re.compile(r'^(?:det_|[A-Za-z\u00c0-\u00ff\'\s\.\-]+?\s*-\s*(?:T(?:ome)?\s*)?\d+\s*-\s*|T(?:ome|I)?\s*\d*\s*[\-\u2013]\s*|\d+\s*-\s*)(.+)$', re.I)
+SUFFIX_RE = re.compile(r'(?:\s*\([^()]+\))+\s*$|\s*[\s:\-,]+(?:roman|romans|nouvelles?|r\u00e9cit|essai|thriller|policier|a\s+novel|novel|novella|stories|short\s+stories|retail|unabridged|tome\s*\d+|livre\s*\d+|book\s*\d+|part\s*\d+|vol(?:ume)?\.?\s*\d+)\s*$', re.I)
+PREFIX_RE = re.compile(r'^(?:det_|[A-Za-z\u00c0-\u00ff\'\s\.\-]+?\s*-\s*(?:T(?:ome)?|B(?:ook)?)?\s*\d+\s*-\s*|(?:T(?:ome|I)?|Book|Vol\.?)\s*\d*\s*[\-\u2013]\s*|\d+\s*-\s*)(.+)$', re.I)
 
 def strip_accents(s):
     return ''.join(c for c in unicodedata.normalize('NFD', s or '') if unicodedata.category(c) != 'Mn')

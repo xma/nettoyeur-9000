@@ -1,11 +1,14 @@
 from calibre.customize import InterfaceActionBase
 
-class Nettoyeur9000Plugin(InterfaceActionBase):
-    name                    = 'Nettoyeur 9000'
-    description             = 'Edition Integrale (Steps 1-17) : titres, auteurs, series, tags, deduplication O(1) & Kobo.'
+
+class LibraryCleanerPlugin(InterfaceActionBase):
+    name                    = 'Library Cleaner'
+    description             = 'Fast, non-destructive Calibre library hygiene: titles, authors, series, tags, covers, and O(1) deduplication.'
     supported_platforms     = ['windows', 'osx', 'linux']
     author                  = 'xma & AI'
-    version                 = (3, 14, 5)
+    version                 = (3, 14, 6)
     minimum_calibre_version = (5, 0, 0)
-    actual_plugin           = 'calibre_plugins.nettoyeur_9000.ui:Nettoyeur9000Action'
-    def is_customizable(self): return False
+    actual_plugin           = 'calibre_plugins.library_cleaner.ui:LibraryCleanerAction'
+
+    def is_customizable(self):
+        return False

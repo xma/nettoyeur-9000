@@ -1,11 +1,11 @@
-# Nettoyeur 9000
+# Library Cleaner
 
 > [🇬🇧 English](#english) · [🇫🇷 Français](#francais)
 
 <a id="english"></a>
 ## 🇬🇧 English
 
-**Nettoyeur 9000** is a fast, non-destructive Calibre plugin designed to clean up large ebook libraries, detect duplicates in linear time, fix metadata issues, and back up or restore Kobo reading progress.
+**Library Cleaner** is a fast, non-destructive Calibre plugin designed to clean up large ebook libraries, detect duplicates in linear time, fix metadata issues, and back up or restore Kobo reading progress.
 
 ### Key Features
 
@@ -22,9 +22,9 @@
 
 ### Installation
 
-1. Download the latest `Nettoyeur_9000.zip` from the [Releases](https://github.com) page.
-2. Open **Calibre** -> **Preferences** -> **Plugins** -> **Load plugin from file** and select `Nettoyeur_9000.zip`.
-3. Restart Calibre (or install via CLI: `calibre-customize -a Nettoyeur_9000.zip`).
+1. Download the latest `Library_Cleaner.zip` from the [Releases](https://github.com) page.
+2. Open **Calibre** -> **Preferences** -> **Plugins** -> **Load plugin from file** and select `Library_Cleaner.zip`.
+3. Restart Calibre (or install via CLI: `calibre-customize -a Library_Cleaner.zip`).
 
 ### Safety First
 
@@ -58,7 +58,7 @@ détection dynamique des séries, nettoyage des tags, déduplication et outils K
 
 ## Installation
 1. Ouvrir Calibre > *Préférences > Extensions > Charger une extension à partir d'un fichier*.
-2. Sélectionner `Nettoyeur_9000.zip` puis redémarrer Calibre.
+2. Sélectionner `Library_Cleaner.zip` puis redémarrer Calibre.
 
 ## Licence
 Sources du plugin sous licence **MIT** (voir `LICENSE`). L'ensemble combiné

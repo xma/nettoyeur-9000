@@ -13,10 +13,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build Nettoyeur_9000.zip
+      - name: Build Library_Cleaner.zip
         run: ./build.sh
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: Nettoyeur_9000.zip
+          files: Library_Cleaner.zip
           generate_release_notes: true
