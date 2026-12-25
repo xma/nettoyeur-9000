@@ -52,7 +52,6 @@ détection dynamique des séries, nettoyage des tags, déduplication.
 - **Titres, auteurs & doublons** : sauvegarde automatique préalable de `metadata.db`,
   nettoyage des métadonnées et fusion des formats.
 - **Séries & tags** : détection dynamique des séries et unification des étiquettes.
-- **Liseuse Kobo** : sauvegarde de `KoboReader.sqlite` et restauration des statuts
   de lecture.
 
 ## Installation
