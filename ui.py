@@ -1,4 +1,4 @@
-import os, re, shutil, time
+import glob, os, re, shutil, sqlite3, time
 from collections import defaultdict
 from qt.core import QApplication, QCheckBox, QDialog, QVBoxLayout, QTabWidget, QWidget, QTextEdit, QPushButton, QMessageBox, QProgressDialog, Qt
 from calibre.gui2.actions import InterfaceAction
@@ -100,8 +100,88 @@ class LibraryCleanerAction(InterfaceAction):
             self.chk_cov.toggled.connect(update_log1)
             self.chk_mobi.toggled.connect(update_log1); update_log1()
             b1 = QPushButton(tr('1. Back Up and Apply Full Library Cleanup', '1. Sauvegarder et Appliquer le Nettoyage Intégral')); l1.addWidget(b1)
+            b_rest = QPushButton(tr('Restore Last Backup (DB + Trash Folders)', 'Restaurer le Dernier Backup (Base + Dossiers Corbeille)'))
+            l1.addWidget(b_rest)
+            def restore_last_bak():
+                lib_dir = getattr(db, 'library_path', None) or db.backend.library_path
+                baks = sorted(glob.glob(os.path.join(lib_dir, 'metadata.db.bak_[0-9]*')))
+                if not baks:
+                    QMessageBox.information(dlg, 'Library Cleaner', tr('No timestamped backup found in library folder.', 'Aucun backup horodaté trouvé dans le dossier de la bibliothèque.'))
+                    return
+                last_bak = baks[-1]
+                ans = QMessageBox.question(
+                    dlg, 'Library Cleaner',
+                    tr(f'Restore {os.path.basename(last_bak)} and recover deleted book folders from .caltrash? Calibre will restart.',
+                       f'Restaurer {os.path.basename(last_bak)} et replacer les dossiers supprimés depuis .caltrash ? Calibre va redémarrer.')
+                )
+                if ans != QMessageBox.StandardButton.Yes:
+                    return
+                try:
+                    db.close()
+                except Exception:
+                    pass
+                target_db = os.path.join(lib_dir, 'metadata.db')
+                for suf in ('-wal', '-shm'):
+                    if os.path.exists(target_db + suf):
+                        os.remove(target_db + suf)
+                shutil.copy2(last_bak, target_db)
+                con = sqlite3.connect(os.path.join(lib_dir, 'metadata.db'))
+                trash_b = os.path.join(lib_dir, '.caltrash', 'b')
+                trash_f = os.path.join(lib_dir, '.caltrash', 'f')
+                disk_by_id = {}
+                for auth_dir in os.listdir(lib_dir):
+                    ap = os.path.join(lib_dir, auth_dir)
+                    if auth_dir.startswith('.') or not os.path.isdir(ap):
+                        continue
+                    for book_dir in os.listdir(ap):
+                        m_id = re.search(r'\((\d+)\)$', book_dir)
+                        if m_id:
+                            disk_by_id[int(m_id.group(1))] = os.path.join(ap, book_dir)
+                restored = 0
+                for bid, rel_path in con.execute('SELECT id, path FROM books').fetchall():
+                    dest = os.path.join(lib_dir, rel_path)
+                    src = os.path.join(trash_b, str(bid))
+                    if not os.path.exists(dest):
+                        if os.path.isdir(src):
+                            os.makedirs(os.path.dirname(dest), exist_ok=True)
+                            shutil.move(src, dest)
+                            restored += 1
+                        elif bid in disk_by_id and os.path.isdir(disk_by_id[bid]):
+                            old_parent = os.path.dirname(disk_by_id[bid])
+                            os.makedirs(os.path.dirname(dest), exist_ok=True)
+                            shutil.move(disk_by_id[bid], dest)
+                            restored += 1
+                            try:
+                                os.rmdir(old_parent)
+                            except OSError:
+                                pass
+                for fid, bid, fmt, fname in con.execute('SELECT d.id, d.book, d.format, d.name FROM data d').fetchall():
+                    rel_p = con.execute('SELECT path FROM books WHERE id=?', (bid,)).fetchone()
+                    if rel_p:
+                        dest_file = os.path.join(lib_dir, rel_p[0], f"{fname}.{fmt.lower()}")
+                        src_dir = os.path.join(trash_f, str(fid))
+                        if not os.path.exists(dest_file) and os.path.isdir(src_dir):
+                            for fn in os.listdir(src_dir):
+                                src_f = os.path.join(src_dir, fn)
+                                if os.path.isfile(src_f):
+                                    os.makedirs(os.path.dirname(dest_file), exist_ok=True)
+                                    shutil.move(src_f, dest_file)
+                                    restored += 1
+                                    break
+                con.close()
+                QMessageBox.information(dlg, 'Library Cleaner', tr(f'Backup restored ({restored} items recovered). Calibre will now restart.', f'Backup restauré ({restored} éléments replacés). Calibre va redémarrer.'))
+                dlg.accept()
+                self.gui.quit(restart=True)
+            b_rest.clicked.connect(restore_last_bak)
             def run1():
-                shutil.copy2(os.path.join((getattr(db, 'library_path', None) or db.backend.library_path), 'metadata.db'), os.path.join((getattr(db, 'library_path', None) or db.backend.library_path), f'metadata.db.bak_{int(time.time())}'))
+                _lib = getattr(db, 'library_path', None) or db.backend.library_path
+                _bak_src = sqlite3.connect(os.path.join(_lib, 'metadata.db'))
+                _bak_dst = sqlite3.connect(os.path.join(_lib, f'metadata.db.bak_{int(time.time())}'))
+                try:
+                    _bak_src.backup(_bak_dst)
+                finally:
+                    _bak_dst.close()
+                    _bak_src.close()
                 for fld, data in [('title', t_fix), ('languages', lang_fix), ('pubdate', pub_fix), ('series', ser_upd), ('publisher', pub_clean), ('identifiers', isbn_upd), ('tags', tags_upd), ('comments', comm_upd), ('identifiers', amz_id_upd), ('identifiers', id_fix)]:
                     if data: db.set_field(fld, data)
                 if self.chk_cov.isChecked():

@@ -136,12 +136,15 @@ def clean_author_case(name):
 
 def find_alien_books(db):
     aliens = []
+    known_authors = {norm(a) for a in db.all_field_names('authors') if len(norm(a)) >= 6 and not re.search(r'\b(a|d|de|le|la|les|un|une|des|du|dans|sur|pour|lettre|tome|livre)\b', norm(a))}
     for bid in db.all_book_ids():
         title = db.field_for('title', bid) or ''
         auths = db.field_for('authors', bid) or ()
         astr = ', '.join(auths)
-        same_ta = bool(title and astr and norm(title) == norm(astr))
-        if same_ta or any(len(a) > 45 for a in auths) or ALIEN_AUTH_RE.search(astr) or ALIEN_TITLE_RE.search(title):
+        nt = norm(title)
+        same_ta = bool(title and astr and nt == norm(astr))
+        swapped_ta = bool(nt and ' ' in title.strip() and nt in known_authors and nt != norm(astr))
+        if same_ta or swapped_ta or any(len(a) > 45 for a in auths) or ALIEN_AUTH_RE.search(astr) or ALIEN_TITLE_RE.search(title):
             aliens.append((bid, astr, title))
     return aliens
 
