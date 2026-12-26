@@ -11,10 +11,9 @@ def tr(en, fr): return fr if IS_FR else en
 
 class LibraryCleanerAction(InterfaceAction):
     name = 'Library Cleaner'
-    action_spec = ('Library Cleaner', 'polish.png', tr('Library Cleaner: Calibre Library Hygiene', 'Library Cleaner : Hygiène de Bibliothèque Calibre'), None)
+    action_spec = ('Library Cleaner', 'polish.png', tr('Library Cleaner: Calibre Library Hygiene', 'Library Cleaner : Hygiène de Bibliothèque Calibre'), ())
     action_type = 'current'
-    action_add_menu = True
-    action_menu_clone_qaction = True
+    action_add_menu = False
     def genesis(self): self.qaction.triggered.connect(self.show_dialog)
 
     def show_dialog(self):
