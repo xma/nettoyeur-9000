@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 from difflib import SequenceMatcher
 import struct
 from datetime import datetime, timezone
@@ -27,7 +28,7 @@ TAG_MAP = {
 }
 JUNK_TAG_RE = re.compile(r'^(?:from:|lang:|state:|length:|genre:|diffus\u00e9 par|team\s*alexandriz|alexandriz|dcp|b00k|v4v|gooner|d3ad|nogrp|sanet|mobilism|myanonamouse|libgen|z-?library|retail(?:\s*(?:epub|mobi|azw3?))?|fixed|repack|proper|unproofed|proofed|scanned|converted|non\s*lu|unread|to-?read|currently-?reading|rl\d+|epub|kepub|mobi|azw3?|pdf|ebooks?|ocr|calibre|kindle|kobo|nook|audible|kindle\s+unlimited|nyt\s+bestseller|new\s+york\s+times\s+bestseller|[a-z]{3}\d{6}|french|english|german|spanish|italian|fr$|en$|de$|es$|it$)', re.I)
 ROMAN_RE = re.compile(r'\b(?:xvi?|xv|xiv|xiii|xii|xi|x|ix|viii|vii|vi|v|iv|iii|ii|i)\b', re.I)
-SUFFIX_RE = re.compile(r'(?:\s*\([^()]+\))+\s*$|\s*[\s:\-,]+(?:roman|romans|nouvelles?|r\u00e9cit|essai|thriller|policier|a\s+novel|novel|novella|stories|short\s+stories|retail|unabridged|tome\s*\d+|livre\s*\d+|book\s*\d+|part\s*\d+|vol(?:ume)?\.?\s*\d+)\s*$', re.I)
+SUFFIX_RE = re.compile(r'(?:\s*\((?:[^()]*(?:roman|nouvelle|r\u00e9cit|essai|thriller|policier|novel|tome|livre|book|part|vol|folio|poche|seuil|grasset|actes\s+sud|corrig|int\u00e9grale|retail|unabridged|\b(?:19|20)\d{2}\b)[^()]*)\))+\s*$|\s*[\s:\-,]+(?:roman|romans|nouvelles?|r\u00e9cit|essai|thriller|policier|a\s+novel|novel|novella|stories|short\s+stories|retail|unabridged|tome\s*\d+|livre\s*\d+|book\s*\d+|part\s*\d+|vol(?:ume)?\.?\s*\d+)\s*$', re.I)
 PREFIX_RE = re.compile(r'^(?:det_|[A-Za-z\u00c0-\u00ff\'\s\.\-]+?\s*-\s*(?:T(?:ome)?|B(?:ook)?)?\s*\d+\s*-\s*|(?:T(?:ome|I)?|Book|Vol\.?)\s*\d*\s*[\-\u2013]\s*|\d+\s*-\s*)(.+)$', re.I)
 
 def strip_accents(s):
@@ -52,13 +53,39 @@ def clean_title(t):
     if m_pre and len(norm(m_pre.group(1))) >= 5: t = m_pre.group(1).strip()
     return t
 
+FIRST_NAMES_SWAP = {
+    'jean', 'pierre', 'paul', 'jacques', 'michel', 'andre', 'andree', 'philippe', 'alain', 'bernard',
+    'marie', 'anne', 'sophie', 'claire', 'jeanne', 'francois', 'francoise', 'nicolas', 'laurent', 'eric',
+    'stephane', 'christophe', 'patrick', 'daniel', 'danielle', 'marc', 'luc', 'david', 'thomas', 'julien',
+    'olivier', 'thierry', 'bruno', 'christian', 'gerard', 'claude', 'henri', 'louis', 'charles', 'robert',
+    'john', 'james', 'william', 'michael', 'richard', 'george', 'edward', 'stephen', 'peter', 'mark',
+    'sarah', 'emily', 'anna', 'laura', 'elisabeth', 'elizabeth', 'catherine', 'nathalie', 'isabelle', 'sylvie',
+    'barbara', 'agatha', 'isaac', 'arthur', 'frank', 'herbert', 'philip', 'ray', 'ursula', 'robin', 'terry',
+    'neil', 'douglas', 'dan', 'kim', 'stanley', 'orson', 'scott', 'walter', 'alfred', 'jules', 'victor', 'emile',
+    'alexandre', 'georges', 'albert', 'marcel', 'antoine', 'guillaume', 'maxime', 'alexis', 'romain', 'vincent',
+    'fouad', 'primo', 'osamu', 'will', 'mohamed', 'nelson', 'candy', 'yann', 'maggie', 'camilla', 'shane',
+}
+
 def clean_authors(auths):
     out = []
     for a in auths:
-        for part in re.split(r'\s*\|\s*', html.unescape(a)):
+        raw_s = html.unescape(a)
+        chunks = re.split(r'\s*[|;]\s*|\s+-\s+|\s+(?:et|and)\s+', raw_s, flags=re.I) if ('|' in raw_s or ';' in raw_s or ' - ' in raw_s or re.search(r'\s+(?:et|and)\s+', raw_s, re.I)) else [raw_s]
+        for part in chunks:
             part = re.sub(r'\s*\((?:Auteur|Traducteur|Dr)\)\s*$', '', part.strip(), flags=re.I)
             part = re.sub(r'\s+de\s+l\'acad\u00e9mie\s+Goncourt$', '', part, flags=re.I)
-            if part and part not in out: out.append(part)
+            if '(' not in part:
+                part = part.replace(')', '')
+            if ')' not in part:
+                part = part.replace('(', '')
+            part = re.sub(r'\b([A-Za-zÀ-ÿ])\.([A-Za-zÀ-ÿ])\.', r'\1. \2.', part).strip()
+            words = part.split()
+            if len(words) == 2 and ',' not in part:
+                w0, w1 = strip_accents(words[0]).lower(), strip_accents(words[1]).lower()
+                if w1 in FIRST_NAMES_SWAP and w0 not in FIRST_NAMES_SWAP and len(w0) >= 3:
+                    part = f"{words[1]} {words[0]}"
+            if part and part not in out:
+                out.append(part)
     return tuple(out) if out else auths
 
 def analyze_series_dynamic(db):
@@ -89,7 +116,7 @@ def analyze_series_dynamic(db):
 
 
 AUTHOR_PARTICLES = {"de", "du", "des", "van", "von", "der", "den", "da", "del", "di", "la", "le", "les"}
-ALIEN_AUTH_RE = re.compile(r"(service|minist[eè]re|inspection|d[eé]partemental|comit[eé]|direction|syndicat|commission|secr[eé]tariat|pr[eé]fecture|r[eé]gional|travail|kindle|amazon|calibre|microsoft|adobe|apple)", re.I)
+ALIEN_AUTH_RE = re.compile(r"\b(minist[eè]re|inspection\s+du\s+travail|d[eé]partemental|syndicat|secr[eé]tariat|pr[eé]fecture|kindle|amazon|calibre|microsoft|adobe|apple)\b", re.I)
 ALIEN_TITLE_RE = re.compile(r"\b(accord national|convention collective|d[eé]cret|arr[eê]t[eé]|circulaire|guide d['’]utilisation|comit[eé] de concertation|projet d'accord|propri[eé]t[eé] titre|votre kindle)\b", re.I)
 
 def clean_author_case(name):
@@ -113,114 +140,122 @@ def find_alien_books(db):
         title = db.field_for('title', bid) or ''
         auths = db.field_for('authors', bid) or ()
         astr = ', '.join(auths)
-        if len(astr) > 60 or ALIEN_AUTH_RE.search(astr) or ALIEN_TITLE_RE.search(title):
+        same_ta = bool(title and astr and norm(title) == norm(astr))
+        if same_ta or any(len(a) > 45 for a in auths) or ALIEN_AUTH_RE.search(astr) or ALIEN_TITLE_RE.search(title):
             aliens.append((bid, astr, title))
     return aliens
 
 
 STYLE_RE = re.compile(r"<style[^>]*>.*?</style>", re.I | re.S)
 TAG_HTML_RE = re.compile(r"<[^>]+>")
-OCR_GLITCH_RE = re.compile(r"[A-Za-zÀ-ÿ][~|^`¤§¬¦\\][A-Za-zÀ-ÿ0-9]|[A-Za-zÀ-ÿ]{2,}[!@#$%*+=][A-Za-zÀ-ÿ]{2,}|[A-Za-zÀ-ÿ]\d[A-Za-zÀ-ÿ]{2,}")
+OCR_GLITCH_RE = re.compile(r"[A-Za-zÀ-ÿ][~|^`¤§¬¦][A-Za-zÀ-ÿ0-9]|[A-Za-zÀ-ÿ]{2,}[!@#$%*+=][A-Za-zÀ-ÿ]{2,}|[A-Za-zÀ-ÿ]\d[A-Za-zÀ-ÿ]{2,}")
 
-def find_broken_ocr(db):
-    broken = []
-    lib = getattr(db, 'library_path', '')
-    if not lib: return broken
-    for bid in db.all_book_ids():
-        if 'EPUB' not in db.formats(bid): continue
-        ep_path = db.format_abspath(bid, 'EPUB')
-        if not ep_path or not os.path.exists(ep_path): continue
-        try:
-            with zipfile.ZipFile(ep_path) as z:
-                htmls = [n for n in z.namelist() if n.endswith(('html', 'htm', 'xhtml'))]
-                sample = ''
-                for h in htmls[:3]:
-                    with z.open(h) as fp:
-                        raw = STYLE_RE.sub(' ', fp.read(6000).decode('utf-8', 'ignore'))
-                        sample += ' ' + html.unescape(TAG_HTML_RE.sub(' ', raw))
-                    if len(sample) >= 3500: break
-                glitches = OCR_GLITCH_RE.findall(' '.join(sample.split())[:3500])
-                if len(glitches) >= 5:
-                    broken.append((len(glitches), bid, ', '.join(db.field_for('authors', bid) or ()), db.field_for('title', bid) or '', glitches[:4]))
-        except Exception:
-            pass
-    broken.sort(reverse=True)
-    return broken
-
-
+STYLE_RE = re.compile(r"<style[^>]*>.*?</style>", re.I | re.S)
+TAG_HTML_RE = re.compile(r"<[^>]+>")
+OCR_GLITCH_RE = re.compile(r"[A-Za-zÀ-ÿ][~|^`¤§¬¦][A-Za-zÀ-ÿ0-9]|[A-Za-zÀ-ÿ]{2,}[!@#$%*+=][A-Za-zÀ-ÿ]{2,}|[A-Za-zÀ-ÿ]\d[A-Za-zÀ-ÿ]{2,}")
 FR_STOP_RE = re.compile(r"\b(le|la|les|des|une|dans|pour|avec|sur|sans|sous|entre|chez|vers|aux|du|au|est|sont|mais|ou|donc|or|ni|car|que|qui|quoi|dont|où|il|elle|ils|elles|nous|vous|je|tu|pas|plus|comme|tout|tous|cette|ces)\b", re.I)
 EN_STOP_RE = re.compile(r"\b(the|of|and|with|from|into|for|about|that|this|have|had|was|were|are|his|her|their|they|she|he|you|not|but|what|which|when|where|who)\b", re.I)
+OPF_DATE_RE = re.compile(r"<dc:date[^>]*>\s*(\d{4})", re.I)
+COPY_DATE_RE = re.compile(r"(?:©|copyright|d[ée]p[ôo]t\s+l[ée]gal|paru\s+en|[ée]ditions?[^0-9]{0,25})\D{0,15}((?:18|19|20)\d{2})", re.I)
+TITLE_YEAR_RE = re.compile(r"\b((?:18|19|20)\d{2})\b")
+DESC_DATE_RE = re.compile(r"(?:paru\s+en|publi[ée]\s+en|[ée]dition\s+de|copyright|©)\s*((?:18|19|20)\d{2})", re.I)
 
-def fix_book_languages(db):
-    lang_upd = {}
+def _inspect_single_epub(item):
+    bid, ep_path, need_lang, need_date = item
+    glitches = []
+    sample = ''
+    yr = None
+    try:
+        with zipfile.ZipFile(ep_path) as z:
+            names = z.namelist()
+            htmls = [n for n in names if n.endswith(('html', 'htm', 'xhtml'))]
+            ocr_sample = ''
+            for idx_h, h in enumerate(htmls[:4]):
+                with z.open(h) as fp:
+                    raw = STYLE_RE.sub(' ', fp.read(6000).decode('utf-8', 'ignore'))
+                    clean_h = html.unescape(TAG_HTML_RE.sub(' ', raw))
+                    if idx_h < 3 and len(ocr_sample) < 3500:
+                        ocr_sample += ' ' + clean_h
+                    if len(sample) < 3500:
+                        sample += ' ' + clean_h
+                if len(sample) >= 3500 and idx_h >= 2:
+                    break
+            glitches = OCR_GLITCH_RE.findall(' '.join(ocr_sample.split())[:3500])
+            if need_date:
+                opf = next((n for n in names if n.endswith('.opf')), None)
+                if opf:
+                    m = OPF_DATE_RE.search(z.read(opf).decode('utf-8', 'ignore'))
+                    if m and 1450 <= int(m.group(1)) <= 2037:
+                        yr = int(m.group(1))
+                if not yr:
+                    s_htmls = sorted(htmls)
+                    dtxt = sample
+                    for h in s_htmls[-2:]:
+                        if h not in htmls[:4]:
+                            with z.open(h) as fp:
+                                dtxt += ' ' + html.unescape(TAG_HTML_RE.sub(' ', fp.read(4000).decode('utf-8', 'ignore')))
+                    m = COPY_DATE_RE.search(dtxt)
+                    if m and 1800 <= int(m.group(1)) <= 2037:
+                        yr = int(m.group(1))
+    except Exception:
+        pass
+    return bid, glitches, sample[:3000], yr
+
+def scan_epubs_parallel(db):
+    tasks = []
+    meta = {}
     for bid in db.all_book_ids():
         langs = db.field_for('languages', bid)
-        if not langs or 'eng' not in langs:
-            continue
+        need_lang = bool(langs and 'eng' in langs)
+        pub = db.field_for('pubdate', bid)
+        need_date = not (pub and pub.year >= 1450)
         title = db.field_for('title', bid) or ''
-        sample = ''
+        auths = ', '.join(db.field_for('authors', bid) or ())
+        desc = db.field_for('comments', bid) or ''
+        meta[bid] = (title, auths, need_lang, need_date, desc)
         if 'EPUB' in db.formats(bid):
             ep = db.format_abspath(bid, 'EPUB')
             if ep and os.path.exists(ep):
-                try:
-                    with zipfile.ZipFile(ep) as z:
-                        htmls = [n for n in z.namelist() if n.endswith(('html', 'htm', 'xhtml'))]
-                        for h in htmls[:4]:
-                            with z.open(h) as fp:
-                                sample += ' ' + TAG_HTML_RE.sub(' ', fp.read(4000).decode('utf-8', 'ignore'))
-                            if len(sample) >= 3000: break
-                except Exception:
-                    pass
-        txt = title + ' ' + sample[:3000]
-        f, e = len(FR_STOP_RE.findall(txt)), len(EN_STOP_RE.findall(txt))
-        if not (e >= 15 and e > f * 3):
-            lang_upd[bid] = ('fra',)
-    return lang_upd
+                tasks.append((bid, ep, need_lang, need_date))
 
+    epub_res = {}
+    workers = min(8, max(2, os.cpu_count() or 4))
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        for bid, glitches, sample, yr in ex.map(_inspect_single_epub, tasks):
+            epub_res[bid] = (glitches, sample, yr)
 
-OPF_DATE_RE = re.compile(r"<dc:date[^>]*>\s*(\d{4})", re.I)
-COPY_DATE_RE = re.compile(r"(?:©|copyright|d[ée]p[ôo]t\s+l[ée]gal|paru\s+en|[ée]ditions?[^0-9]{0,25})\D{0,15}((?:18|19|20)\d{2})", re.I)
+    broken, lang_upd, pub_upd = [], {}, {}
+    for bid, (title, auths, need_lang, need_date, desc) in meta.items():
+        glitches, sample, yr = epub_res.get(bid, ([], '', None))
+        if len(glitches) >= 5:
+            broken.append((len(glitches), bid, auths, title, glitches[:4]))
+        if need_lang:
+            txt = title + ' ' + sample
+            f, e = len(FR_STOP_RE.findall(txt)), len(EN_STOP_RE.findall(txt))
+            if not (e >= 15 and e > f * 3):
+                lang_upd[bid] = ('fra',)
+        if need_date:
+            if not yr:
+                m_t = TITLE_YEAR_RE.search(title)
+                if m_t and 1800 <= int(m_t.group(1)) <= 2037:
+                    yr = int(m_t.group(1))
+            if not yr and desc:
+                md = DESC_DATE_RE.search(TAG_HTML_RE.sub(' ', desc))
+                if md and 1800 <= int(md.group(1)) <= 2037:
+                    yr = int(md.group(1))
+            if yr:
+                pub_upd[bid] = datetime(yr, 1, 1, 12, 0, tzinfo=timezone.utc)
+    broken.sort(reverse=True)
+    return broken, lang_upd, pub_upd
+
+def find_broken_ocr(db):
+    return scan_epubs_parallel(db)[0]
+
+def fix_book_languages(db):
+    return scan_epubs_parallel(db)[1]
 
 def fix_missing_pubdates(db):
-    pub_upd = {}
-    for bid in db.all_book_ids():
-        pub = db.field_for('pubdate', bid)
-        if pub and pub.year >= 1450:
-            continue
-        yr = None
-        m_t = TITLE_YEAR_RE.search(db.field_for('title', bid) or '')
-        if m_t and 1800 <= int(m_t.group(1)) <= 2037:
-            yr = int(m_t.group(1))
-        if not yr and 'EPUB' in db.formats(bid):
-            ep = db.format_abspath(bid, 'EPUB')
-            if ep and os.path.exists(ep):
-                try:
-                    with zipfile.ZipFile(ep) as z:
-                        opf = next((n for n in z.namelist() if n.endswith('.opf')), None)
-                        if opf:
-                            m = OPF_DATE_RE.search(z.read(opf).decode('utf-8', 'ignore'))
-                            if m and 1450 <= int(m.group(1)) <= 2037:
-                                yr = int(m.group(1))
-                        if not yr:
-                            htmls = sorted(n for n in z.namelist() if n.endswith(('html', 'htm', 'xhtml')))
-                            txt = ''
-                            for h in htmls[:4] + htmls[-2:]:
-                                with z.open(h) as fp:
-                                    txt += ' ' + TAG_HTML_RE.sub(' ', fp.read(4000).decode('utf-8', 'ignore'))
-                            m = COPY_DATE_RE.search(html.unescape(txt))
-                            if m and 1800 <= int(m.group(1)) <= 2037:
-                                yr = int(m.group(1))
-                except Exception:
-                    pass
-        if not yr:
-            desc = db.field_for('comments', bid) or ''
-            md = DESC_DATE_RE.search(TAG_HTML_RE.sub(' ', desc))
-            if md and 1800 <= int(md.group(1)) <= 2037:
-                yr = int(md.group(1))
-        if yr:
-            pub_upd[bid] = datetime(yr, 1, 1, 12, 0, tzinfo=timezone.utc)
-    return pub_upd
-
+    return scan_epubs_parallel(db)[2]
 
 def _has_palmdoc_drm(path):
     try:
@@ -507,15 +542,14 @@ def upgrade_covers_from_epub(db):
             continue
         cpath = os.path.join(os.path.dirname(ep), 'cover.jpg')
         cur_area = 0
-        if db.field_for('has_cover', bid) and os.path.exists(cpath):
+        if db.field_for('has_cover', bid):
+            if not os.path.exists(cpath) or os.path.getsize(cpath) >= 15360:
+                continue
             with open(cpath, 'rb') as f:
                 dims = _real_img_size(f.read(131072))
-            if not dims:
+            if not dims or (dims[0] >= 300 and dims[1] >= 450):
                 continue
-            w, h = dims
-            if w >= 300 and h >= 450:
-                continue
-            cur_area = w * h
+            cur_area = dims[0] * dims[1]
         try:
             with zipfile.ZipFile(ep) as z:
                 best = None
@@ -615,11 +649,10 @@ def polish_publishers_and_small_covers(db):
                 pub_upd[bid] = fuzzy_map[cleaned]
             elif cleaned != p:
                 pub_upd[bid] = cleaned
-        if 'EPUB' in db.formats(bid):
+        if 'EPUB' in db.formats(bid) and not db.field_for('has_cover', bid):
             ep = db.format_abspath(bid, 'EPUB')
-            cp = os.path.join(os.path.dirname(ep), 'cover.jpg') if ep else ''
-            csz = os.path.getsize(cp) if (db.field_for('has_cover', bid) and os.path.exists(cp)) else 0
-            if csz < 20480 and ep and zipfile.is_zipfile(ep):
+            csz = 0
+            if ep and zipfile.is_zipfile(ep):
                 try:
                     with zipfile.ZipFile(ep) as z:
                         cs = [(z.getinfo(n).file_size, n) for n in z.namelist() if n.lower().endswith(('.jpg', '.jpeg', '.png')) and 'cover' in os.path.basename(n).lower() and 'back' not in os.path.basename(n).lower()]
