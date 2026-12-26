@@ -116,8 +116,8 @@ def analyze_series_dynamic(db):
 
 
 AUTHOR_PARTICLES = {"de", "du", "des", "van", "von", "der", "den", "da", "del", "di", "la", "le", "les"}
-ALIEN_AUTH_RE = re.compile(r"\b(minist[eè]re|inspection\s+du\s+travail|d[eé]partemental|syndicat|secr[eé]tariat|pr[eé]fecture|kindle|amazon|calibre|microsoft|adobe|apple)\b", re.I)
-ALIEN_TITLE_RE = re.compile(r"\b(accord national|convention collective|d[eé]cret|arr[eê]t[eé]|circulaire|guide d['’]utilisation|comit[eé] de concertation|projet d'accord|propri[eé]t[eé] titre|votre kindle)\b", re.I)
+ALIEN_AUTH_RE = re.compile(r"(?:\b(minist[eè]re|inspection\s+du\s+travail|d[eé]partemental|syndicat|secr[eé]tariat|pr[eé]fecture)\b|^(kindle|amazon|calibre|microsoft|adobe|apple|unknown|inconnu|auteur inconnu)$)", re.I)
+ALIEN_TITLE_RE = re.compile(r"\b(accord national|convention collective|d[eé]cret\s+n°|arr[eê]t[eé]\s+du\b|circulaire\s+n°|guide d['’]utilisation\s+(?:du|de|des|pour)\b|comit[eé] de concertation|projet d'accord|propri[eé]t[eé] titre|votre kindle)\b", re.I)
 
 def clean_author_case(name):
     if not name or len(name) > 45 or "|" in name: return name
@@ -136,16 +136,26 @@ def clean_author_case(name):
 
 def find_alien_books(db):
     aliens = []
-    known_authors = {norm(a) for a in db.all_field_names('authors') if len(norm(a)) >= 6 and not re.search(r'\b(a|d|de|le|la|les|un|une|des|du|dans|sur|pour|lettre|tome|livre)\b', norm(a))}
+    author_counts = defaultdict(int)
+    for bid in db.all_book_ids():
+        for a in (db.field_for('authors', bid) or ()):
+            na_item = norm(a)
+            if na_item:
+                author_counts[na_item] += 1
+    established_authors = {na_item for na_item, cnt in author_counts.items() if cnt >= 2 and len(na_item) >= 6 and not re.search(r'\b(a|d|de|le|la|les|un|une|des|du|dans|sur|pour|lettre|tome|livre)\b', na_item)}
     for bid in db.all_book_ids():
         title = db.field_for('title', bid) or ''
         auths = db.field_for('authors', bid) or ()
         astr = ', '.join(auths)
         nt = norm(title)
-        same_ta = bool(title and astr and nt == norm(astr))
-        swapped_ta = bool(nt and ' ' in title.strip() and nt in known_authors and nt != norm(astr))
-        if same_ta or swapped_ta or any(len(a) > 45 for a in auths) or ALIEN_AUTH_RE.search(astr) or ALIEN_TITLE_RE.search(title):
-            aliens.append((bid, astr, title))
+        na = norm(astr)
+        same_ta = bool(title and astr and nt == na)
+        swapped_ta = bool(nt and ' ' in title.strip() and nt in established_authors and nt != na and not any(norm(a) in established_authors for a in auths))
+        is_non_book = any(len(a) > 65 for a in auths) or any(ALIEN_AUTH_RE.search(a.strip()) for a in auths) or bool(ALIEN_TITLE_RE.search(title))
+        if is_non_book:
+            aliens.append(('alien', bid, astr, title))
+        elif same_ta or swapped_ta:
+            aliens.append(('swapped', bid, astr, title))
     return aliens
 
 

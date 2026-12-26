@@ -67,7 +67,7 @@ def find_duplicates(db):
                 ok = False
                 if b1['anorm'] and b1['anorm'] == b2['anorm'] and ratio >= 0.94:
                     ok = True
-                elif (bad1 != bad2) and (ratio == 1.0 or (min(len(s1), len(s2)) >= 12 and (s1.startswith(s2) or s2.startswith(s1)))):
+                elif (bad1 != bad2) and min(len(s1), len(s2)) >= 18 and (ratio == 1.0 or s1.startswith(s2) or s2.startswith(s1)):
                     ok = True
                 elif ratio >= 0.95:
                     w1, w2 = b1['words'], b2['words']

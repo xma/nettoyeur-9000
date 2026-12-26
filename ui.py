@@ -66,7 +66,10 @@ class LibraryCleanerAction(InterfaceAction):
             a_merges = find_author_merges(db)
             preview = [f"{s} -> {d}" for s, d in list(a_merges.items())[:25]] + [f"[{', '.join(a['auths'])}] {a['id']} '{a['raw_t']}' <-> {b['id']} '{b['raw_t']}'" for a, b in pairs[:30]]
             ocr_lines = [f"[{tr('BROKEN OCR', 'OCR CASSÉ')}] {bid} ({astr}) : {t} — {cnt} glitches {ex}" for cnt, bid, astr, t, ex in broken_ocr[:15]]
-            alien_lines = [f"[{tr('ALIEN', 'INTRUS')}] {bid} ({astr}) : {t}" for bid, astr, t in aliens[:15]]
+            alien_lines = [
+                f"[{tr('NON-BOOK', 'INTRUS') if kind == 'alien' else tr('TITLE/AUTHOR SWAP', 'INVERSION TITRE/AUTEUR')}] {bid} ({astr}) : {t}"
+                for kind, bid, astr, t in aliens[:15]
+            ]
             cov_state = {'data': None}
             def get_cov_upd():
                 if cov_state['data'] is None:
@@ -91,9 +94,11 @@ class LibraryCleanerAction(InterfaceAction):
                     cov_str_en = "on demand"
                     cov_str_fr = "à la demande"
                 mcnt = sum(len(v) for v in mobi_candidates.values()) if self.chk_mobi.isChecked() else 0
+                n_alien = sum(1 for k, _, _, _ in aliens if k == 'alien')
+                n_swap = sum(1 for k, _, _, _ in aliens if k == 'swapped')
                 hdr = tr(
-                    f"Titles: {len(t_fix)} | Authors cleaned: {len(a_fix)} | Authors merged: {len(a_merges)} | Duplicate pairs: {len(pairs)} | Aliens: {len(aliens)} | Broken OCR: {len(broken_ocr)} | Languages: {len(lang_fix)} | Dates: {len(pub_fix)} | Series merged: {len(ser_map)} | Volume conflicts: {len(ser_dups)} | Publishers: {len(pub_clean)} | ISBN: {isbn_fix_cnt + isbn_purge_cnt} | Tags: {len(tags_upd)} | HD Covers: {cov_str_en} | Summaries: {len(comm_upd)} (Recycled IDs: {amz_recycled}) | Redundant MOBI/PRC: {mcnt}",
-                    f"Titres : {len(t_fix)} | Auteurs nettoyés : {len(a_fix)} | Auteurs fusionnés : {len(a_merges)} | Paires doublons : {len(pairs)} | Intrus : {len(aliens)} | OCR cassés : {len(broken_ocr)} | Langues : {len(lang_fix)} | Dates : {len(pub_fix)} | Séries fusionnées : {len(ser_map)} | Conflits tomes : {len(ser_dups)} | Éditeurs : {len(pub_clean)} | ISBN : {isbn_fix_cnt + isbn_purge_cnt} | Tags : {len(tags_upd)} | Couvertures HD : {cov_str_fr} | Résumés : {len(comm_upd)} (IDs recyclés : {amz_recycled}) | MOBI/PRC redondants : {mcnt}",
+                    f"Titles: {len(t_fix)} | Authors cleaned: {len(a_fix)} | Authors merged: {len(a_merges)} | Duplicate pairs: {len(pairs)} | Non-books: {n_alien} | Swapped T/A: {n_swap} | Broken OCR: {len(broken_ocr)} | Languages: {len(lang_fix)} | Dates: {len(pub_fix)} | Series merged: {len(ser_map)} | Volume conflicts: {len(ser_dups)} | Publishers: {len(pub_clean)} | ISBN: {isbn_fix_cnt + isbn_purge_cnt} | Tags: {len(tags_upd)} | HD Covers: {cov_str_en} | Summaries: {len(comm_upd)} (Recycled IDs: {amz_recycled}) | Redundant MOBI/PRC: {mcnt}",
+                    f"Titres : {len(t_fix)} | Auteurs nettoyés : {len(a_fix)} | Auteurs fusionnés : {len(a_merges)} | Paires doublons : {len(pairs)} | Intrus : {n_alien} | Inversions T/A : {n_swap} | OCR cassés : {len(broken_ocr)} | Langues : {len(lang_fix)} | Dates : {len(pub_fix)} | Séries fusionnées : {len(ser_map)} | Conflits tomes : {len(ser_dups)} | Éditeurs : {len(pub_clean)} | ISBN : {isbn_fix_cnt + isbn_purge_cnt} | Tags : {len(tags_upd)} | Couvertures HD : {cov_str_fr} | Résumés : {len(comm_upd)} (IDs recyclés : {amz_recycled}) | MOBI/PRC redondants : {mcnt}",
                 )
                 log1.setPlainText(hdr + "\n\n" + "\n".join(ocr_lines + alien_lines + preview))
             self.chk_cov.toggled.connect(update_log1)
